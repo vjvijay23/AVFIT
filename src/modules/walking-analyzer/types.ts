@@ -34,7 +34,7 @@ export interface PermissionFlowState {
 export interface JitterFilterConfig {
   /** Maximum acceptable horizontal accuracy in meters (readings above this are discarded) */
   maxHorizontalAccuracyMeters: number;
-  /** Maximum plausible human speed in m/s (10 m/s = 36 km/h; jumps faster than this are rejected) */
+  /** Maximum plausible GPS-derived speed in m/s; faster jumps are rejected as teleportation */
   maxHumanSpeedMps: number;
   /** Minimum distance to count as real movement rather than stationary GPS jitter (meters) */
   minStationaryDistanceMeters: number;

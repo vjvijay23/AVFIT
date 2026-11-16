@@ -238,7 +238,7 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
           <View style={styles.summaryMetricsRow}>
             {/* Calories Burned */}
             <View style={styles.summaryMetricItem}>
-              <View style={styles.summaryIconCircle}>
+              <View style={[styles.summaryIconCircle, { backgroundColor: Colors.accentSoft }]}>
                 <Flame size={16} color={Colors.accentOrange} />
               </View>
               <Text style={styles.summaryMetricNumber}>{caloriesBurned}</Text>
@@ -249,8 +249,8 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
 
             {/* Total Distance */}
             <View style={styles.summaryMetricItem}>
-              <View style={[styles.summaryIconCircle, { backgroundColor: '#103B35' }]}>
-                <MapPin size={16} color={Colors.primary} />
+              <View style={[styles.summaryIconCircle, { backgroundColor: Colors.primarySoft }]}>
+                <MapPin size={16} color={Colors.primaryLight} strokeWidth={2.5} />
               </View>
               <Text style={styles.summaryMetricNumber}>{totalDistance.toFixed(1)}</Text>
               <Text style={styles.summaryMetricUnit}>km total</Text>
@@ -260,8 +260,8 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
 
             {/* Active Minutes */}
             <View style={styles.summaryMetricItem}>
-              <View style={[styles.summaryIconCircle, { backgroundColor: '#241C36' }]}>
-                <Clock size={16} color="#7E22CE" />
+              <View style={[styles.summaryIconCircle, { backgroundColor: Colors.surfaceMuted }]}>
+                <Clock size={16} color={Colors.lilac} strokeWidth={2.5} />
               </View>
               <Text style={styles.summaryMetricNumber}>{activeDuration}</Text>
               <Text style={styles.summaryMetricUnit}>active mins</Text>
@@ -333,7 +333,7 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
               const mins = Math.floor(act.activeDurationSeconds / 60);
               const paceTotal = act.avgPaceSecPerKm || 0;
               const paceMin = Math.floor(paceTotal / 60);
-              const paceSec = (paceTotal % 60).toString().padStart(2, '0');
+              const paceSec = (Math.round(paceTotal) % 60).toString().padStart(2, '0');
 
               return (
                 <TouchableOpacity
@@ -543,7 +543,7 @@ const createStyles = () => ({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#10362F',
+    backgroundColor: Colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,

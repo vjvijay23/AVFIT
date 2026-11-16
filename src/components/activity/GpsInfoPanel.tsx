@@ -2,7 +2,7 @@ import { useThemeStyles } from '../../theme/ThemeContext';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Colors } from '../../theme/colors';
-import { Compass, Crosshair, Clock, Activity, AlertCircle } from 'lucide-react-native';
+import { Crosshair, Clock } from 'lucide-react-native';
 
 interface GpsInfoPanelProps {
   latitude: number | null;
@@ -14,26 +14,26 @@ interface GpsInfoPanelProps {
 }
 
 export default function GpsInfoPanel({
-  latitude,
-  longitude,
   accuracy,
   lastUpdateTime,
   status,
   isTracking,
 }: GpsInfoPanelProps) {
   const styles = useThemeStyles(createStyles);
-  const formatCoord = (coord: number | null, isLat: boolean) => {
-    if (coord === null || coord === undefined || isNaN(coord)) {
-      return '--.------';
-    }
-    const dir = isLat ? (coord >= 0 ? 'N' : 'S') : coord >= 0 ? 'E' : 'W';
-    return `${Math.abs(coord).toFixed(6)}° ${dir}`;
-  };
-
   const getStatusBadge = () => {
     switch (status) {
-      case 'recording':
-        return { label: 'RECORDING (HIGH ACCURACY)', color: Colors.primary, bg: Colors.primarySoft };
+      case 'recording': {
+        if (accuracy === null || accuracy === undefined) {
+          return { label: 'RECORDING · GPS SEARCHING', color: '#B7791F', bg: '#FFF4D6' };
+        }
+        if (accuracy <= 8) {
+          return { label: 'RECORDING · GOOD GPS', color: Colors.primary, bg: Colors.primarySoft };
+        }
+        if (accuracy <= 15) {
+          return { label: 'RECORDING · FAIR GPS', color: '#B7791F', bg: '#FFF4D6' };
+        }
+        return { label: 'RECORDING · WEAK GPS', color: '#B5473C', bg: '#FDE8E6' };
+      }
       case 'paused':
         return { label: 'SESSION PAUSED', color: Colors.accentOrange, bg: Colors.accentSoft };
       case 'ready':
@@ -58,33 +58,16 @@ export default function GpsInfoPanel({
           <Text style={[styles.statusLabel, { color: badge.color }]}>{badge.label}</Text>
         </View>
 
-        <Text style={styles.gpsNoteText}>GPS-derived estimates</Text>
+        <Text style={styles.gpsNoteText}>
+          {isTracking && (accuracy === null || accuracy === undefined || accuracy > 15)
+            ? 'Open sky improves GPS'
+            : 'GPS-derived estimates'}
+        </Text>
       </View>
 
-      {/* 2x2 Information Grid: Coordinates, Accuracy & Timestamp */}
+      {/* Keep live tracking details useful and compact; precise coordinates are
+          not needed in the activity UI. */}
       <View style={styles.grid}>
-        {/* Latitude */}
-        <View style={styles.gridItem}>
-          <View style={styles.labelRow}>
-            <Compass size={11} color={Colors.textSecondary} />
-            <Text style={styles.label}>LATITUDE</Text>
-          </View>
-          <Text style={[styles.value, !latitude && styles.mutedValue]}>
-            {formatCoord(latitude, true)}
-          </Text>
-        </View>
-
-        {/* Longitude */}
-        <View style={styles.gridItem}>
-          <View style={styles.labelRow}>
-            <Compass size={11} color={Colors.textSecondary} />
-            <Text style={styles.label}>LONGITUDE</Text>
-          </View>
-          <Text style={[styles.value, !longitude && styles.mutedValue]}>
-            {formatCoord(longitude, false)}
-          </Text>
-        </View>
-
         {/* Accuracy */}
         <View style={styles.gridItem}>
           <View style={styles.labelRow}>

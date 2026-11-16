@@ -61,7 +61,7 @@ export default function KilometerSplitsTable({ splits }: KilometerSplitsTablePro
 
             {/* Heart Rate */}
             <Text style={[styles.cellText, styles.hrCol, styles.secondaryText]}>
-              {split.heartRate || 148}
+              {split.heartRate || '—'}
             </Text>
           </View>
         );

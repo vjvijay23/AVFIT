@@ -37,15 +37,15 @@ export async function getLocationPermission(): Promise<LocationPermission> {
   return { status: granted ? 'granted' : 'denied', canAskAgain: true };
 }
 
-export function getCurrentLocation(timeout: number, highAccuracy: boolean): Promise<GeoPosition> {
+export function getCurrentLocation(timeout: number, highAccuracy: boolean, maximumAge = 0): Promise<GeoPosition> {
   return new Promise((resolve, reject) => {
-    const options = { enableHighAccuracy: highAccuracy, timeout, maximumAge: 0, showLocationDialog: true };
+    const options = { enableHighAccuracy: highAccuracy, timeout, maximumAge, showLocationDialog: true };
     if (Platform.OS === 'web') {
       if (!navigator.geolocation) return reject(new Error('Location is not available in this browser.'));
       navigator.geolocation.getCurrentPosition(
         (position) => resolve(position as unknown as GeoPosition),
         reject,
-        { enableHighAccuracy: highAccuracy, timeout, maximumAge: 0 },
+        { enableHighAccuracy: highAccuracy, timeout, maximumAge },
       );
       return;
     }
@@ -75,6 +75,7 @@ export function watchLocation(
     fastestInterval: Math.max(500, Math.floor(interval / 2)),
     showLocationDialog: true,
     forceRequestLocation: true,
+    useSignificantChanges: false,
   });
   return { remove: () => Geolocation.clearWatch(id) };
 }

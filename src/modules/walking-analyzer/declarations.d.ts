@@ -75,6 +75,7 @@ declare module 'react-native-background-actions' {
     };
     color?: string;
     linkingURI?: string;
+    foregroundServiceType?: Array<'location' | 'dataSync' | 'mediaPlayback' | 'phoneCall' | 'connectedDevice' | 'mediaProjection' | 'camera' | 'microphone' | 'health' | 'remoteMessaging' | 'systemExempted' | 'shortService' | 'specialUse'>;
     parameters?: Record<string, any>;
     progressBar?: {
       max: number;

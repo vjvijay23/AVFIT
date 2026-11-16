@@ -129,12 +129,25 @@ export const LiveWalkingMap: React.FC<LiveWalkingMapProps> = ({
   return (
     <View style={[styles.container, { height: height as any }]}>
       {/* GPS Acquisition Loading State */}
-      {(!currentLocation || status === 'starting') && (
+      {status === 'starting' && !currentLocation && (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator size="large" color={STRAVA_ORANGE} />
           <Text style={styles.loadingTitle}>Connecting to GPS Satellites...</Text>
           <Text style={styles.loadingSubtitle}>
             Stand outdoors with a clear line-of-sight to the sky for high precision
+          </Text>
+        </View>
+      )}
+
+      {!currentLocation && status !== 'starting' && (
+        <View style={styles.signalNotice}>
+          <Text style={styles.signalNoticeTitle}>
+            {status === 'paused' ? 'Tracking paused' : 'Waiting for GPS fix'}
+          </Text>
+          <Text style={styles.signalNoticeBody}>
+            {status === 'paused'
+              ? 'Resume when you are ready. The route will continue from the next GPS fix.'
+              : 'Keep the phone outdoors with a clear view of the sky.'}
           </Text>
         </View>
       )}
@@ -231,6 +244,20 @@ const createStyles = () => ({
     zIndex: 20,
     padding: 24,
   },
+  signalNotice: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: '43%',
+    zIndex: 5,
+    maxWidth: 290,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    alignItems: 'center',
+  },
+  signalNoticeTitle: { color: '#13221D', fontSize: 15, fontWeight: '800' },
+  signalNoticeBody: { color: '#52645D', fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 4 },
   loadingTitle: {
     fontSize: 16,
     fontWeight: '700',

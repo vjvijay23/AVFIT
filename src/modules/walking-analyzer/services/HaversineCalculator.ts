@@ -2,7 +2,9 @@ import { WalkingPoint, JitterFilterConfig } from '../types';
 
 export const DEFAULT_FILTER_CONFIG: JitterFilterConfig = {
   maxHorizontalAccuracyMeters: 25.0,     // Reject readings with accuracy > 25m
-  maxHumanSpeedMps: 10.0,                // 10 m/s = 36 km/h max plausible walking/sprint limit
+  // Allow GPS recovery jumps and cycling speeds; reject only implausible
+  // teleportation (> 162 km/h) so sparse fixes do not silently break routes.
+  maxHumanSpeedMps: 45.0,
   minStationaryDistanceMeters: 2.5,      // Minimum movement to defeat GPS drift
   minStationarySpeedThresholdMps: 0.4,   // Under 0.4 m/s (1.4 km/h) is stationary wander
 };
@@ -155,7 +157,8 @@ export function formatPace(paceSecPerKm: number): string {
   if (paceSecPerKm <= 0 || !isFinite(paceSecPerKm) || paceSecPerKm > 3600) {
     return '--:-- /km';
   }
-  const mins = Math.floor(paceSecPerKm / 60);
-  const secs = paceSecPerKm % 60;
+  const roundedPaceSeconds = Math.round(paceSecPerKm);
+  const mins = Math.floor(roundedPaceSeconds / 60);
+  const secs = roundedPaceSeconds % 60;
   return `${mins}:${secs.toString().padStart(2, '0')} /km`;
 }

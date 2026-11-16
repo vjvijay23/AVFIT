@@ -26,6 +26,11 @@ def getRNVersion() {
   )
 }
 def rnVersion = getRNVersion()
+def uploadSigningPropertiesFile = file("avfit-upload-signing.properties")
+def uploadSigningProperties = new Properties()
+if (uploadSigningPropertiesFile.exists()) {
+    uploadSigningPropertiesFile.withInputStream { uploadSigningProperties.load(it) }
+}
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -115,8 +120,8 @@ android {
         applicationId 'com.avfit.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 45
-        versionName "1.1.33"
+        versionCode 51
+        versionName "1.1.39"
         manifestPlaceholders = [googleMapsApiKey: project.env.get("AVFIT_GOOGLE_MAPS_API_KEY", "")]
     }
     signingConfigs {
@@ -126,15 +131,24 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            if (uploadSigningPropertiesFile.exists()) {
+                storeFile file(uploadSigningProperties.getProperty("storeFile"))
+                storePassword uploadSigningProperties.getProperty("storePassword")
+                keyAlias uploadSigningProperties.getProperty("keyAlias")
+                keyPassword uploadSigningProperties.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            if (!uploadSigningPropertiesFile.exists()) {
+                throw new GradleException("Missing android/app/avfit-upload-signing.properties for Play Store release signing.")
+            }
+            signingConfig signingConfigs.release
             shrinkResources (findProperty('android.enableShrinkResourcesInReleaseBuilds')?.toBoolean() ?: false)
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"

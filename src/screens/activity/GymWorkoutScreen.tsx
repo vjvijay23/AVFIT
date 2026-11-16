@@ -199,6 +199,7 @@ export default function GymWorkoutScreen({ navigation, route }: any) {
   const [loadingExerciseDetails, setLoadingExerciseDetails] = useState(false);
   const exerciseDetailsRequest = useRef(0);
   const [expandedMuscleGroup, setExpandedMuscleGroup] = useState<string | null>(null);
+  const [muscleExercisesVisible, setMuscleExercisesVisible] = useState(false);
   const [demoGender, setDemoGender] = useState<'male' | 'female'>('male');
   const [demoVideoPlaying, setDemoVideoPlaying] = useState(false);
   const [demoError, setDemoError] = useState('');
@@ -685,29 +686,46 @@ export default function GymWorkoutScreen({ navigation, route }: any) {
             <View style={styles.muscleGrid}>
               {groupedCatalog.map(([muscle, exercises]) => {
                 const active = expandedMuscleGroup === muscle;
-                return <TouchableOpacity key={muscle} style={[styles.muscleTile, active && styles.muscleTileActive]} onPress={() => setExpandedMuscleGroup(active ? null : muscle)} accessibilityRole="button" accessibilityState={{ selected: active }}>
+                return <TouchableOpacity key={muscle} style={[styles.muscleTile, active && styles.muscleTileActive]} onPress={() => { setExpandedMuscleGroup(muscle); setMuscleExercisesVisible(true); }} accessibilityRole="button" accessibilityState={{ selected: active }} accessibilityLabel={`Open ${muscle.replace(/_/g, ' ')} exercises`}>
                   <View style={[styles.muscleTileIcon, active && styles.muscleTileIconActive]}><Dumbbell size={17} color={active ? Colors.textLight : Colors.primary} /></View>
                   <Text numberOfLines={1} style={[styles.muscleTileTitle, active && styles.muscleTileTitleActive]}>{muscle.replace(/_/g, ' ')}</Text>
                   <Text style={[styles.muscleTileCount, active && styles.muscleTileTitleActive]}>{exercises.length} {exercises.length === 1 ? 'move' : 'moves'}</Text>
                 </TouchableOpacity>;
               })}
             </View>
-            {activeMuscleGroup ? <View style={styles.focusExercises}>
-              {activeMuscleGroup[1].map((exercise, index, exercises) => {
-                const alreadyAdded = selected.some((item) => item.exercise.id === exercise.id);
-                const equipmentLabel = EQUIPMENT_OPTIONS.find((option) => option.id === exercise.equipment)?.label || exercise.equipment;
-                return <View key={exercise.id} style={[styles.libraryRow, index === exercises.length - 1 && { borderBottomWidth: 0 }]}>
-                  <View style={styles.exerciseIcon}><Dumbbell size={15} color={Colors.primary} /></View>
-                  <View style={{ flex: 1 }}><Text style={styles.exerciseName}>{exercise.name}</Text><Text style={styles.exerciseMeta}>{expandedMuscleGroup.replace(/_/g, ' ')} · {equipmentLabel}</Text></View>
-                  <TouchableOpacity style={styles.infoButton} onPress={() => void showExerciseDetails(exercise)} accessibilityRole="button" accessibilityLabel={`Details for ${exercise.name}`}><Info size={17} color={Colors.primary} /></TouchableOpacity>
-                  <TouchableOpacity style={[styles.addButton, alreadyAdded && styles.addButtonDisabled]} disabled={alreadyAdded} onPress={() => addExercise(exercise)} accessibilityRole="button" accessibilityLabel={`Add ${exercise.name}`}>
-                    {alreadyAdded ? <Check size={17} color={Colors.primary} /> : <Plus size={18} color="#FFFFFF" />}
-                  </TouchableOpacity>
-                </View>;
-              })}
-            </View> : <View style={styles.focusEmpty}><Text style={styles.focusEmptyText}>Pick a focus area to see exercises for this equipment.</Text></View>}
+            <View style={styles.focusEmpty}><Text style={styles.focusEmptyText}>Tap a focus area to open its exercises.</Text></View>
           </View>
         ) : null}
+
+        <Modal visible={muscleExercisesVisible && !!activeMuscleGroup} transparent animationType="slide" onRequestClose={() => setMuscleExercisesVisible(false)} statusBarTranslucent>
+          <TouchableOpacity activeOpacity={1} style={styles.muscleModalOverlay} onPress={() => setMuscleExercisesVisible(false)}>
+            <View style={[styles.muscleModalCard, { paddingBottom: Math.max(insets.bottom + 18, 24) }]}>
+              <View style={styles.muscleModalHandle} />
+              <View style={styles.muscleModalHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.muscleModalEyebrow}>BODY FOCUS</Text>
+                  <Text style={styles.muscleModalTitle}>{expandedMuscleGroup?.replace(/_/g, ' ')}</Text>
+                  <Text style={styles.muscleModalSubtitle}>{activeMuscleGroup?.[1].length || 0} exercises · {EQUIPMENT_OPTIONS.find((option) => option.id === equipment)?.label}</Text>
+                </View>
+                <TouchableOpacity style={styles.dialogClose} onPress={() => setMuscleExercisesVisible(false)} accessibilityLabel="Close exercise list"><X size={19} color={Colors.textPrimary} /></TouchableOpacity>
+              </View>
+              <ScrollView showsVerticalScrollIndicator={false} style={styles.muscleModalList}>
+                {activeMuscleGroup?.[1].map((exercise, index, exercises) => {
+                  const alreadyAdded = selected.some((item) => item.exercise.id === exercise.id);
+                  const equipmentLabel = EQUIPMENT_OPTIONS.find((option) => option.id === exercise.equipment)?.label || exercise.equipment;
+                  return <View key={exercise.id} style={[styles.libraryRow, index === exercises.length - 1 && { borderBottomWidth: 0 }]}>
+                    <View style={styles.exerciseIcon}><Dumbbell size={15} color={Colors.primary} /></View>
+                    <View style={{ flex: 1 }}><Text style={styles.exerciseName}>{exercise.name}</Text><Text style={styles.exerciseMeta}>{expandedMuscleGroup?.replace(/_/g, ' ')} · {equipmentLabel}</Text></View>
+                    <TouchableOpacity style={styles.infoButton} onPress={() => void showExerciseDetails(exercise)} accessibilityRole="button" accessibilityLabel={`Details for ${exercise.name}`}><Info size={17} color={Colors.primary} /></TouchableOpacity>
+                    <TouchableOpacity style={[styles.addButton, alreadyAdded && styles.addButtonDisabled]} disabled={alreadyAdded} onPress={() => void addExercise(exercise)} accessibilityRole="button" accessibilityLabel={`Add ${exercise.name}`}>
+                      {alreadyAdded ? <Check size={17} color={Colors.primary} /> : <Plus size={18} color="#FFFFFF" />}
+                    </TouchableOpacity>
+                  </View>;
+                })}
+              </ScrollView>
+            </View>
+          </TouchableOpacity>
+        </Modal>
 
         {selected.length > 0 && <View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>This workout</Text><Text style={styles.helperText}>{selected.length} exercises · {totalCompletedSets} completed sets · {Math.round(totalVolumeKg).toLocaleString()} kg volume</Text></View></View>}
         {selected.map((item, exerciseIndex) => (
@@ -851,9 +869,16 @@ const createStyles = () => ({
   muscleTileTitle: { color: Colors.textPrimary, fontSize: 12, fontWeight: '900' as const, textTransform: 'capitalize' as const },
   muscleTileTitleActive: { color: Colors.primary },
   muscleTileCount: { color: Colors.textSecondary, fontSize: 10, fontWeight: '700' as const, marginTop: 3 },
-  focusExercises: { marginTop: 8, paddingHorizontal: 8, borderRadius: 15, backgroundColor: Colors.backgroundLight },
   focusEmpty: { marginTop: 10, marginBottom: 2, padding: 13, borderRadius: 14, backgroundColor: Colors.backgroundLight },
   focusEmptyText: { color: Colors.textSecondary, fontSize: 11, lineHeight: 16 },
+  muscleModalOverlay: { flex: 1, justifyContent: 'flex-end' as const, backgroundColor: 'rgba(0,0,0,0.62)' },
+  muscleModalCard: { maxHeight: '76%' as const, backgroundColor: Colors.surface, borderTopLeftRadius: 25, borderTopRightRadius: 25, paddingHorizontal: 18, paddingTop: 10 },
+  muscleModalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.border, alignSelf: 'center' as const, marginBottom: 14 },
+  muscleModalHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: 10 },
+  muscleModalEyebrow: { color: Colors.primary, fontSize: 9, fontWeight: '900' as const, letterSpacing: 1.1 },
+  muscleModalTitle: { color: Colors.textPrimary, fontSize: 20, fontWeight: '900' as const, textTransform: 'capitalize' as const, marginTop: 2 },
+  muscleModalSubtitle: { color: Colors.textSecondary, fontSize: 11, marginTop: 3 },
+  muscleModalList: { flexGrow: 0, backgroundColor: Colors.backgroundLight, borderRadius: 16, paddingHorizontal: 10 },
   libraryRow: { minHeight: 59, flexDirection: 'row' as const, alignItems: 'center' as const, borderBottomWidth: 1, borderBottomColor: Colors.borderSubtle },
   muscleGroupHeader: { minHeight: 50, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, borderBottomWidth: 1, borderBottomColor: Colors.borderSubtle, paddingHorizontal: 5, marginTop: 5 },
   muscleGroupHeading: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 9 },

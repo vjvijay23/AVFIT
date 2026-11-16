@@ -63,19 +63,19 @@ export function useTheme() {
 }
 
 const lightBackgrounds: Record<string, string> = {
-  '#050B16': '#F3F8FA',
-  '#09131E': '#EAF2F4',
-  '#0B1621': '#EDF4F6',
+  '#050B16': '#F8FBF8',
+  '#09131E': '#EEF5F0',
+  '#0B1621': '#F0F7F1',
   '#0D1824': '#FFFFFF',
-  '#12202B': '#EDF5F2',
-  '#1A2B36': '#DFE9EC',
-  '#172833': '#E3ECEF',
-  '#172B37': '#DDE8EB',
-  '#203846': '#C9D9DE',
-  '#20313B': '#DFE9EC',
-  '#030812': '#0B1720',
-  '#103B35': '#DCF5ED',
-  '#10362F': '#DCF5ED',
+  '#12202B': '#F0F7F1',
+  '#1A2B36': '#E5EFE7',
+  '#172833': '#E5EFE7',
+  '#172B37': '#DDE8DF',
+  '#203846': '#C9D9CE',
+  '#20313B': '#E5EFE7',
+  '#030812': '#FFFFFF',
+  '#103B35': '#DDF1E5',
+  '#10362F': '#DDF1E5',
   '#3B1C28': '#FCE8EC',
   '#392B18': '#FFF2D7',
   '#3A3316': '#FBF1D5',
@@ -83,9 +83,11 @@ const lightBackgrounds: Record<string, string> = {
   '#5A2731': '#F4D5DB',
   '#5A4326': '#F2E3C7',
   '#6B5524': '#F1E6C7',
-  '#00D7C2': '#007968',
-  '#2DF461': '#008775',
-  '#34D399': '#008775',
+  '#00D7C2': '#087A52',
+  '#2DF461': '#087A52',
+  '#34D399': '#087A52',
+  '#007968': '#087A52',
+  '#008775': '#087A52',
 };
 
 const lightText: Record<string, string> = {
@@ -98,7 +100,7 @@ const lightText: Record<string, string> = {
   '#F1F5F9': '#405963',
   '#E5E7EB': '#405963',
   '#D1D5DB': '#405963',
-  '#F4F8FA': '#15262F',
+  '#F4F8FA': '#17271E',
   '#E0E7E3': '#405963',
   '#A4B8C1': '#405963',
   '#AFC0C9': '#405963',
@@ -118,9 +120,9 @@ const lightText: Record<string, string> = {
 };
 
 const lightBorders: Record<string, string> = {
-  '#203846': '#C9D9DE',
-  '#172B37': '#DDE8EB',
-  '#20313B': '#D3E0E4',
+  '#203846': '#C9D9CE',
+  '#172B37': '#DDE8DF',
+  '#20313B': '#E5EFE7',
   '#392B18': '#E8D7B4',
   '#5A2731': '#E8C1CA',
   '#5A4326': '#E8D6B0',
@@ -164,7 +166,7 @@ function resolveStyles(value: any, mode: ThemeMode, property = '', owner = ''): 
         return mode === 'light' ? (lightBackgrounds[color] || value) : (darkBackgrounds[color] || value);
       }
       if (mode === 'light' && (property === 'color' || property === 'tintColor' || property === 'fill' || property === 'stroke')) {
-        const isOnColorSurface = /button|cta|chip|badge|pill|action|selected|active|fab/i.test(owner);
+        const isOnColorSurface = /button|btn|cta|chip|badge|pill|action|selected|active|fab|trainingStartText/i.test(owner);
         if (isOnColorSurface && ['#FFF', '#FFFFFF', '#F8FAFC', '#F9FAFB', '#FAFAFA', '#F5F5F5'].includes(color)) return value;
         return lightText[color] || value;
       }

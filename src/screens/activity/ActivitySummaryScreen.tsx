@@ -1,5 +1,5 @@
 import { useTheme, useThemeStyles } from '../../theme/ThemeContext';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -23,13 +23,13 @@ import {
   GPSPoint,
 } from '../../types';
 import { ActivityService } from '../../services/activityService';
+import { BackendApi } from '../../services/backendApi';
 import { AuthService } from '../../services/auth';
 import { UserStore } from '../../services/userStore';
 import TrophyUnlockModal from '../../components/achievements/TrophyUnlockModal';
 import GoogleActivityMap from '../../components/map/GoogleActivityMap';
 import InbuiltRouteMap from '../../components/map/InbuiltRouteMap';
 import KilometerSplitsTable from '../../components/activity/KilometerSplitsTable';
-import RaceGapChart from '../../components/activity/RaceGapChart';
 import ActivityShareModal from '../../components/share/ActivityShareModal';
 import {
   ChevronLeft,
@@ -56,10 +56,32 @@ export default function ActivitySummaryScreen({ route, navigation }: any) {
   const { mode } = useTheme();
   const insets = useSafeAreaInsets();
   const params = route.params || {};
+  const [savedActivity, setSavedActivity] = useState<any>(params.activity || null);
 
-  const sportType: SportType = params.sportType || 'running';
-  const [title, setTitle] = useState<string>(params.title || '');
-  const [description, setDescription] = useState<string>(params.description || '');
+  useEffect(() => {
+    const activityId = params.activity?.id;
+    if (!activityId || params.routePoints?.length || params.activity?.routeCoordinates?.length) return;
+    let active = true;
+    BackendApi.getActivity(String(activityId))
+      .then((response) => {
+        if (active) setSavedActivity(response.activity || response);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [params.activity?.id]);
+
+  const activityData = savedActivity || params.activity || {};
+  const value = (paramName: string, ...activityNames: string[]) => {
+    if (params[paramName] !== undefined && params[paramName] !== null) return params[paramName];
+    for (const name of activityNames) {
+      if (activityData[name] !== undefined && activityData[name] !== null) return activityData[name];
+    }
+    return undefined;
+  };
+
+  const sportType: SportType = value('sportType', 'sport_type') || 'running';
+  const [title, setTitle] = useState<string>(value('title') || '');
+  const [description, setDescription] = useState<string>(value('description', 'notes') || '');
   const [privacy, setPrivacy] = useState<ActivityPrivacy>('followers');
   const [isSaving, setIsSaving] = useState(false);
   const [unlockedTrophies, setUnlockedTrophies] = useState<AchievementDefinition[]>([]);
@@ -67,16 +89,34 @@ export default function ActivitySummaryScreen({ route, navigation }: any) {
   const [shareVisible, setShareVisible] = useState(false);
 
   // Stats
-  const activeDurationSec = params.activeDurationSec || 0;
-  const elapsedDurationSec = params.elapsedDurationSec || 0;
-  const distanceKm = params.distanceKm || 0;
-  const caloriesBurned = params.caloriesBurned || 0;
-  const heartRate: HeartRateSummary | undefined = params.heartRate;
-  const splits: KmSplit[] = params.splits || [];
-  const elevationGainMeters = params.elevationGainMeters || 0;
+  const activeDurationSec = Number(value('activeDurationSec', 'activeDurationSeconds', 'durationSeconds', 'duration_sec') || 0);
+  const elapsedDurationSec = Number(value('elapsedDurationSec', 'durationSeconds', 'activeDurationSeconds', 'duration_sec') || 0);
+  const distanceKm = Number(value('distanceKm', 'distance_km') || 0);
+  const caloriesBurned = Number(value('caloriesBurned', 'calories') || 0);
+  const heartRate: HeartRateSummary | undefined = value('heartRate');
+  const splits: KmSplit[] = value('splits') || [];
+  const elevationGainMeters = Number(value('elevationGainMeters', 'elevationGainM', 'elevation_gain_m') || 0);
 
-  const routePoints: GPSPoint[] =
-    params.routePoints || [];
+  let rawRoutePoints = value('routePoints', 'routeCoordinates', 'route_coordinates');
+  if (!rawRoutePoints || (Array.isArray(rawRoutePoints) && rawRoutePoints.length === 0)) {
+    const geometry = activityData.route_geojson || params.activity?.route_geojson;
+    if (geometry?.type === 'LineString' && Array.isArray(geometry.coordinates)) {
+      const startMs = Date.parse(activityData.start_time || activityData.startTime || new Date().toISOString());
+      rawRoutePoints = geometry.coordinates.map(([longitude, latitude]: [number, number], index: number) => ({
+        latitude, longitude, timestamp: startMs + index,
+      }));
+    }
+  }
+  if (typeof rawRoutePoints === 'string') {
+    try { rawRoutePoints = JSON.parse(rawRoutePoints); } catch { rawRoutePoints = []; }
+  }
+  const routePoints: GPSPoint[] = Array.isArray(rawRoutePoints)
+    ? rawRoutePoints.map((point: any) => Array.isArray(point)
+      ? { latitude: Number(point[1]), longitude: Number(point[0]), timestamp: 0 }
+      : { ...point, latitude: Number(point.latitude), longitude: Number(point.longitude), timestamp: Number(point.timestamp || 0) })
+      .filter((point: GPSPoint) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude))
+    : [];
+  const isAlreadySaved = Boolean(value('id'));
 
   // Pace calculations (3:45 /km)
   const calcAvgPace = () => {
@@ -94,6 +134,11 @@ export default function ActivitySummaryScreen({ route, navigation }: any) {
   };
 
   const handleSaveActivity = async () => {
+    if (isAlreadySaved) return;
+    if (routePoints.length < 2 || distanceKm <= 0) {
+      Alert.alert('GPS route not recorded', 'This activity has no reliable GPS route or distance yet. Start a new session outdoors and wait for the GPS indicator to update before saving.');
+      return;
+    }
     try {
       setIsSaving(true);
       const user = await AuthService.getUserProfile();
@@ -129,6 +174,31 @@ export default function ActivitySummaryScreen({ route, navigation }: any) {
     } catch (e: any) {
       setIsSaving(false);
       Alert.alert('Save Failed', e?.message || 'Could not save workout.');
+    }
+  };
+
+  const handlePostToCommunity = async () => {
+    try {
+      setIsSaving(true);
+      const caption = description.trim() || `${title.trim() || SPORT_NAMES[sportType]} session completed.`;
+      await BackendApi.createCommunityPost(caption, privacy, 'workout_complete', {
+        activity: {
+          sportType,
+          title: title.trim() || SPORT_NAMES[sportType],
+          distanceKm,
+          durationSeconds: activeDurationSec,
+          caloriesBurned,
+          pace: calcAvgPace().replace(' /km', ''),
+        },
+      });
+      Alert.alert('Posted to Community', 'Your activity is now in the community feed, where people can like and comment on it.', [
+        { text: 'View Community', onPress: () => navigation.navigate('Main', { screen: 'Community' }) },
+        { text: 'Done' },
+      ]);
+    } catch (e: any) {
+      Alert.alert('Could not post activity', e?.message || 'Please try again.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -203,7 +273,7 @@ export default function ActivitySummaryScreen({ route, navigation }: any) {
         </View>
 
         {/* GOOGLE MAP ROUTE PREVIEW */}
-        <View style={styles.mapContainerCard}>
+        {routePoints.length > 1 ? <View style={styles.mapContainerCard}>
           <GoogleActivityMap
             routeCoordinates={routePoints}
             currentLocation={routePoints.length > 0 ? routePoints[routePoints.length - 1] : null}
@@ -211,19 +281,7 @@ export default function ActivitySummaryScreen({ route, navigation }: any) {
             status="finished"
             height={260}
           />
-        </View>
-
-        {/* Milestone Trophy Card */}
-        <View style={styles.prCalloutCard}>
-          <View style={styles.prBadgeIcon}>
-            <Award size={18} color="#FFFFFF" />
-          </View>
-          <View style={styles.prBadgeTextWrap}>
-            <Text style={styles.prBadgeTitle}>
-              PR Congrats! You just set your PR in the 10K!
-            </Text>
-          </View>
-        </View>
+        </View> : <View style={styles.noRouteCard}><Text style={styles.noRouteTitle}>Route unavailable</Text><Text style={styles.noRouteText}>No GPS route was saved for this activity.</Text></View>}
 
         {/* Primary 4-Stat Grid */}
         <View style={styles.statGridCard}>
@@ -260,9 +318,6 @@ export default function ActivitySummaryScreen({ route, navigation }: any) {
           </View>
         </View>
 
-        {/* Head-to-Head Lap Analysis Chart */}
-        <RaceGapChart />
-
         {/* Kilometer Splits Table */}
         <KilometerSplitsTable splits={splits} />
 
@@ -291,20 +346,22 @@ export default function ActivitySummaryScreen({ route, navigation }: any) {
         </View>
 
         {/* Save to Profile Button */}
-        <TouchableOpacity
+        {!isAlreadySaved ? <TouchableOpacity
           style={styles.saveButton}
           onPress={handleSaveActivity}
           disabled={isSaving}
           activeOpacity={0.85}
         >
-          {isSaving ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
-          ) : (
-            <>
-              <Save size={18} color="#FFFFFF" />
-              <Text style={styles.saveButtonText}>Save to Activity Log</Text>
-            </>
-          )}
+          {isSaving ? <ActivityIndicator color="#FFFFFF" size="small" /> : <><Save size={18} color="#FFFFFF" /><Text style={styles.saveButtonText}>Save to Activity Log</Text></>}
+        </TouchableOpacity> : <View style={styles.savedActivityBadge}><CheckCircle2 size={18} color={Colors.primary} /><Text style={styles.savedActivityText}>Saved to Activity Log</Text></View>}
+
+        <TouchableOpacity
+          style={[styles.communityButton, isSaving && { opacity: 0.6 }]}
+          onPress={handlePostToCommunity}
+          disabled={isSaving}
+          activeOpacity={0.85}
+        >
+          {isSaving ? <ActivityIndicator color={Colors.primary} size="small" /> : <><Users size={18} color={Colors.primary} /><Text style={styles.communityButtonText}>Post to Community</Text></>}
         </TouchableOpacity>
       </ScrollView>
 
@@ -461,6 +518,18 @@ const createStyles = () => ({
     fontWeight: '800',
     color: Colors.textPrimary,
   },
+  noRouteCard: {
+    minHeight: 110,
+    marginBottom: 14,
+    padding: 18,
+    borderRadius: 20,
+    backgroundColor: Colors.surfaceWarm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    justifyContent: 'center',
+  },
+  noRouteTitle: { color: Colors.textPrimary, fontSize: 16, fontWeight: '800' },
+  noRouteText: { color: Colors.textSecondary, fontSize: 13, marginTop: 5 },
   statGridCard: {
     backgroundColor: '#0D1824',
     borderRadius: 20,
@@ -567,4 +636,19 @@ const createStyles = () => ({
     letterSpacing: 0.5,
     marginLeft: 8,
   },
+  communityButton: {
+    backgroundColor: Colors.surfaceWarm,
+    borderColor: Colors.border,
+    borderWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 15,
+    borderRadius: 28,
+    marginTop: 10,
+    gap: 8,
+  },
+  communityButtonText: { color: Colors.primary, fontSize: 16, fontWeight: '800' },
+  savedActivityBadge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 10, paddingVertical: 13 },
+  savedActivityText: { color: Colors.primary, fontSize: 14, fontWeight: '800' },
 });

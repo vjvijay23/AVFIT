@@ -1,5 +1,5 @@
 import { useTheme, useThemeStyles } from '../theme/ThemeContext';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
   StatusBar,
+  AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../theme/colors';
@@ -48,7 +49,15 @@ export default function DashboardScreen({ navigation }: any) {
   const [trainingRecommendation, setTrainingRecommendation] = useState<Record<string, any> | null>(null);
   const [trainingLoading, setTrainingLoading] = useState(false);
   const [trainingError, setTrainingError] = useState('');
+  const fetchInFlight = useRef(false);
+  const fetchQueued = useRef(false);
   const fetchData = async () => {
+    if (fetchInFlight.current) {
+      fetchQueued.current = true;
+      return;
+    }
+    fetchInFlight.current = true;
+    try {
     const [userResult, fitnessResult, statsResult, activitiesResult, connectedResult, trainingResult] = await Promise.allSettled([
       AuthService.getUserProfile(),
       FitnessProfileService.getFitnessProfile(),
@@ -90,6 +99,13 @@ export default function DashboardScreen({ navigation }: any) {
     if ([userResult, fitnessResult, statsResult, activitiesResult].some((result) => result.status === 'rejected')) {
       console.warn('[Dashboard] Some account progress data could not be refreshed');
     }
+    } finally {
+      fetchInFlight.current = false;
+      if (fetchQueued.current) {
+        fetchQueued.current = false;
+        void fetchData();
+      }
+    }
   };
 
   useEffect(() => {
@@ -97,7 +113,13 @@ export default function DashboardScreen({ navigation }: any) {
     const unsubscribe = navigation?.addListener?.('focus', () => {
       fetchData();
     });
-    return unsubscribe;
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') fetchData();
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+      appStateSubscription.remove();
+    };
   }, [navigation]);
 
   const streakDays = userProfile?.streakCount || 0;

@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { Platform } from 'react-native';
+import BackgroundService from 'react-native-background-actions';
 import { type GeoPosition } from 'react-native-geolocation-service';
 import { getCurrentLocation, getLocationPermission, requestLocationPermission, watchLocation, type LocationSubscription } from '../services/locationAdapter';
 import { GPSPoint } from '../types';
@@ -96,6 +98,31 @@ export function useLocationTracker() {
   const isTrackingActive = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
 
+  const keepGpsServiceAlive = useCallback(async () => {
+    if (Platform.OS !== 'android' || BackgroundService.isRunning()) return;
+
+    await BackgroundService.start(async () => {
+      while (BackgroundService.isRunning()) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 15000));
+      }
+    }, {
+      taskName: 'AVFITActivityTracking',
+      taskTitle: 'AVFIT activity tracking',
+      taskDesc: 'Recording your GPS route. Return to AVFIT to see live activity stats.',
+      taskIcon: { name: 'ic_launcher', type: 'mipmap' },
+      color: '#087F68',
+      linkingURI: 'com.avfit.app://walking',
+      foregroundServiceType: ['location'],
+      parameters: {},
+    });
+  }, []);
+
+  const stopGpsService = useCallback(async () => {
+    if (Platform.OS === 'android' && BackgroundService.isRunning()) {
+      await BackgroundService.stop();
+    }
+  }, []);
+
   // 1. Check & Request Permissions
   const requestPermissions = useCallback(async (): Promise<boolean> => {
     setStatus('initializing');
@@ -134,11 +161,12 @@ export function useLocationTracker() {
 
       setPermissionState('granted');
 
-      // Fetch initial position with fast lastKnown fallback and 1.5s timeout
+      // Prefer a recent cached fix for an instant map preview, while the live
+      // high-accuracy watch below continues to acquire a fresh satellite fix.
       let initialLocation: GeoPosition | null = null;
       try {
-        const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500));
-        const locationPromise = getCurrentLocation(2500, false);
+        const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1800));
+        const locationPromise = getCurrentLocation(1500, false, 15000);
         initialLocation = await Promise.race([locationPromise, timeoutPromise]);
       } catch (locErr) {
         console.warn('Initial location fetch timeout/error:', locErr);
@@ -189,8 +217,9 @@ export function useLocationTracker() {
         clearInterval(timerInterval.current);
         timerInterval.current = null;
       }
+      void stopGpsService().catch(() => undefined);
     };
-  }, [requestPermissions]);
+  }, [requestPermissions, stopGpsService]);
 
   // 2. Location processing callback with rigorous filtering
   const processLocationUpdate = useCallback((newLoc: GeoPosition) => {
@@ -200,17 +229,18 @@ export function useLocationTracker() {
     const { latitude, longitude, altitude, speed, accuracy } = newLoc.coords;
     const timestamp = newLoc.timestamp || Date.now();
 
+    const fixAccuracy = typeof accuracy === 'number' && accuracy > 0 ? accuracy : 999;
     const currentPoint: GPSPoint = {
       latitude,
       longitude,
-      altitude: altitude ?? 0,
+      altitude: typeof altitude === 'number' ? altitude : undefined,
       speed: speed ?? 0,
-      accuracy: accuracy ?? 10,
+      accuracy: fixAccuracy,
       timestamp,
     };
 
-    if (accuracy && accuracy > 60) {
-      setGpsAccuracy(Math.round(accuracy));
+    if (fixAccuracy > 45) {
+      setGpsAccuracy(Math.round(fixAccuracy));
       setLastUpdateTime(new Date(timestamp).toLocaleTimeString());
       if (Date.now() - (lastAcceptedPoint.current?.timestamp || trackingStartedAtRef.current || timestamp) > 10000) {
         setErrorMessage('GPS signal is too weak to record a reliable route. Move outdoors and wait for accuracy to improve.');
@@ -219,7 +249,7 @@ export function useLocationTracker() {
     }
 
     setErrorMessage(null);
-    if (accuracy) setGpsAccuracy(Math.round(accuracy));
+    setGpsAccuracy(Math.round(fixAccuracy));
     setLastUpdateTime(new Date().toLocaleTimeString());
 
     // -----------------------------------------------------------------
@@ -237,8 +267,25 @@ export function useLocationTracker() {
         return;
       }
 
-      // C. Reject stationary GPS noise (< 1.5 meters movement when stationary)
-      if (distMeters < 1.5 && (speed === null || speed < 0.5)) {
+      // C. A poor fix can wander by several metres while the user is stationary.
+      // Scale the deadband with measured uncertainty, and never substitute the
+      // jump-derived speed for missing device speed (that made GPS jitter look
+      // like real movement).
+      const reportedAccuracy = Math.max(fixAccuracy, prev.accuracy ?? fixAccuracy);
+      const jitterDeadbandMeters = Math.max(3, Math.min(10, reportedAccuracy * 0.35));
+      const deviceSpeedMps = typeof speed === 'number' && Number.isFinite(speed) && speed >= 0
+        ? speed
+        : null;
+      if (distMeters < jitterDeadbandMeters) {
+        const clearMotionOnStrongFix = reportedAccuracy <= 15 && deviceSpeedMps !== null && deviceSpeedMps >= 0.65;
+        if (!clearMotionOnStrongFix) return;
+      }
+
+      // Weak fixes are still useful for walking when the accumulated movement
+      // is clearly larger than the reported error. Requiring the provider's
+      // speed field here dropped most real walks on phones that report null.
+      if (reportedAccuracy > 25 && distMeters < Math.max(10, reportedAccuracy * 0.55)
+        && (deviceSpeedMps === null || deviceSpeedMps < 0.65)) {
         return;
       }
 
@@ -294,26 +341,23 @@ export function useLocationTracker() {
         locationSubscription.current = null;
       }
 
+      // Start the visible foreground watch first. FGS startup can be slow on
+      // some Android builds, so it must not delay the first location callback.
       locationSubscription.current = watchLocation(
         processLocationUpdate,
         (error) => {
           console.warn('GPS update error:', error);
-          isTrackingActive.current = false;
-          locationSubscription.current?.remove();
-          locationSubscription.current = null;
-          if (timerInterval.current) {
-            clearInterval(timerInterval.current);
-            timerInterval.current = null;
-          }
-          setStatus('error');
-          setErrorMessage(error.message || 'GPS stopped providing updates. Check that Precise location and device Location are enabled, then retry.');
+          setErrorMessage(error.message || 'GPS signal is temporarily unavailable. Recording will resume when a fix returns.');
         },
         true,
-        2,
-        2000,
+        1,
+        1000,
       );
       isTrackingActive.current = true;
       setStatus('recording');
+      void keepGpsServiceAlive().catch((serviceError) => {
+        console.warn('Could not start GPS foreground service:', serviceError);
+      });
     } catch (err: any) {
       console.warn('Location watch error:', err);
       isTrackingActive.current = false;
@@ -326,17 +370,10 @@ export function useLocationTracker() {
     if (timerInterval.current) clearInterval(timerInterval.current);
     timerInterval.current = setInterval(() => {
       if (isTrackingActive.current && !isPausedRef.current) {
-        if (Date.now() - lastGpsSampleAtRef.current > 30000) {
-          isTrackingActive.current = false;
-          locationSubscription.current?.remove();
-          locationSubscription.current = null;
-          if (timerInterval.current) {
-            clearInterval(timerInterval.current);
-            timerInterval.current = null;
-          }
-          setStatus('error');
-          setErrorMessage('GPS has not provided a location update for 30 seconds. Check device location and restart the activity.');
-          return;
+        if (Date.now() - lastGpsSampleAtRef.current > 15000) {
+          // A temporary satellite gap should not kill the watch or the activity;
+          // keep elapsed time and let the next valid fix continue the route.
+          setErrorMessage((current) => current || 'GPS signal is temporarily weak. Keep tracking; the route will continue when a fix returns.');
         }
         setActiveDurationSec((prevSec) => {
           return prevSec + 1;
@@ -347,7 +384,7 @@ export function useLocationTracker() {
         }
       }
     }, 1000);
-  }, [requestPermissions, processLocationUpdate]);
+  }, [requestPermissions, processLocationUpdate, keepGpsServiceAlive]);
 
   // 4. Pause Activity Tracking
   const pauseTracking = useCallback(() => {
@@ -381,7 +418,8 @@ export function useLocationTracker() {
       clearInterval(timerInterval.current);
       timerInterval.current = null;
     }
-  }, []);
+    void stopGpsService().catch((error) => console.warn('Could not stop GPS foreground service:', error));
+  }, [stopGpsService]);
 
   // 7. Reset Session
   const resetTracking = useCallback(() => {

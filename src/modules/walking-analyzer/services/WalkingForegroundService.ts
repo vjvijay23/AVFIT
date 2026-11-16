@@ -132,6 +132,10 @@ class WalkingForegroundServiceManager {
       },
       color: options?.notificationColor || '#2DF461', // Strava Orange
       linkingURI: 'com.avfit.app://walking',
+      // The manifest declares a location FGS. Android 14+ also requires the
+      // matching runtime type when calling startForeground(); omitting this
+      // makes Android throw InvalidForegroundServiceTypeException and kills AVFIT.
+      foregroundServiceType: ['location'] as ('location')[],
       parameters: {
         updateIntervalMs: options?.updateIntervalMs || 1000,
       },
@@ -147,9 +151,12 @@ class WalkingForegroundServiceManager {
         (error: GeoError) => this.handleLocationError(error),
         {
           enableHighAccuracy: true,
-          distanceFilter: 3,
-          interval: 2000,
-          fastestInterval: 1000,
+          // Keep enough real fixes to follow street turns. Android still
+          // batches updates on some devices, so ask for 1s updates and 1m
+          // displacement while the location foreground service is active.
+          distanceFilter: 1,
+          interval: 1000,
+          fastestInterval: 500,
           showLocationDialog: false,
           forceRequestLocation: true,
           useSignificantChanges: false,
@@ -175,15 +182,20 @@ class WalkingForegroundServiceManager {
   }
 
   private handleLocationError(error: GeoError): void {
-    this.errorMessage = error.code === 1
-      ? 'Location permission was denied. Allow AVFIT location access in Android Settings and retry.'
-      : 'The device could not provide GPS. Turn on Location and retry outdoors.';
-    this.status = 'error';
-    if (this.watchId !== null) {
-      Geolocation.clearWatch(this.watchId);
-      this.watchId = null;
+    if (error.code === 1) {
+      // Permission denial is terminal. Position unavailable/timeouts are often
+      // temporary GPS gaps; keep the watch and foreground service alive so the
+      // route can resume when the signal returns.
+      this.errorMessage = 'Location permission was denied. Allow AVFIT location access in Android Settings and retry.';
+      this.status = 'error';
+      if (this.watchId !== null) {
+        Geolocation.clearWatch(this.watchId);
+        this.watchId = null;
+      }
+      if (BackgroundService.isRunning()) void BackgroundService.stop().catch(() => undefined);
+    } else {
+      this.errorMessage = 'GPS signal is temporarily weak. Tracking will continue when location is available.';
     }
-    if (BackgroundService.isRunning()) void BackgroundService.stop().catch(() => undefined);
     this.notifyListeners();
   }
 
@@ -226,6 +238,8 @@ class WalkingForegroundServiceManager {
     if (this.status !== 'tracking') {
       return;
     }
+    // A later fix means a transient timeout/unavailable error has recovered.
+    this.errorMessage = null;
 
     const { latitude, longitude, altitude, accuracy, speed, heading } = position.coords;
 

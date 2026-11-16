@@ -156,10 +156,14 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
 
         {/* Card Form */}
         <View style={styles.card}>
-          <Text style={styles.title}>Create AVFIT Account</Text>
-          <Text style={styles.subtitle}>
-            Create your account to start tracking workouts and meals.
-          </Text>
+          <View style={styles.signupProgress}>
+            <View style={[styles.signupProgressSegment, styles.signupProgressActive]} />
+            <View style={styles.signupProgressSegment} />
+          </View>
+          <View style={styles.signupStepLabels}><Text style={styles.signupStepActive}>PROFILE</Text><Text style={styles.signupStepMuted}>PHONE VERIFICATION</Text></View>
+          <Text style={styles.signupEyebrow}>AVFIT · YOUR JOURNEY STARTS HERE</Text>
+          <Text style={styles.title}>Create your account</Text>
+          <Text style={styles.subtitle}>A few details now. Verify your phone in the next step.</Text>
 
           {errorMessage && (
             <View style={styles.errorBanner}>
@@ -335,7 +339,7 @@ const createStyles = () => ({
   card: {
     backgroundColor: '#0D1824',
     borderRadius: 26,
-    padding: 22,
+    padding: 20,
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
     shadowColor: '#000',
@@ -345,10 +349,11 @@ const createStyles = () => ({
     elevation: 3,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontSize: 25,
+    fontWeight: '900',
     color: Colors.textPrimary,
     marginBottom: 6,
+    letterSpacing: -0.4,
   },
   subtitle: {
     fontSize: 13,
@@ -356,6 +361,13 @@ const createStyles = () => ({
     color: Colors.textSecondary,
     marginBottom: 20,
   },
+  signupProgress: { flexDirection: 'row', gap: 7, marginBottom: 8 },
+  signupProgressSegment: { flex: 1, height: 4, borderRadius: 3, backgroundColor: Colors.borderSubtle },
+  signupProgressActive: { backgroundColor: Colors.primary },
+  signupStepLabels: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 19 },
+  signupStepActive: { color: Colors.primary, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  signupStepMuted: { color: Colors.textMuted, fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
+  signupEyebrow: { color: Colors.primary, fontSize: 9, fontWeight: '900', letterSpacing: 1.1, marginBottom: 6 },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',

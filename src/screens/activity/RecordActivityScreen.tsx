@@ -10,6 +10,7 @@ import {
   Platform,
   Alert,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../theme/colors';
@@ -55,6 +56,9 @@ export default function RecordActivityScreen({ route, navigation }: any) {
   const styles = useThemeStyles(createStyles);
   const { mode } = useTheme();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const compactLayout = windowWidth < 360;
+  const mapHeight = Math.min(360, Math.max(220, Math.round(windowHeight * 0.32)));
   const initialSport = route?.params?.initialSport || 'running';
   const [selectedSport, setSelectedSport] = useState<SportType>(initialSport);
   const [isSaving, setIsSaving] = useState(false);
@@ -165,6 +169,17 @@ export default function RecordActivityScreen({ route, navigation }: any) {
 
   // Save Completed Workout to User Profile and Database
   const handleSaveSession = async () => {
+    if (routeCoordinates.length < 2 || totalDistanceKm <= 0.005) {
+      Alert.alert(
+        'Waiting for GPS route',
+        'No reliable movement has been recorded yet, so AVFIT will not save a zero-distance session. Continue tracking outdoors until the route and distance appear.',
+        [
+          { text: 'Keep Tracking', onPress: () => { void startTracking(); } },
+          { text: 'Cancel', style: 'cancel' },
+        ],
+      );
+      return;
+    }
     try {
       setIsSaving(true);
       const user = await AuthService.getUserProfile();
@@ -173,8 +188,7 @@ export default function RecordActivityScreen({ route, navigation }: any) {
       const finalSplits = ActivityService.calculateSplits(
         activeDurationSec,
         totalDistanceKm,
-        routeCoordinates,
-        148
+        routeCoordinates
       );
 
       const sportLabel = SPORT_OPTIONS.find((s) => s.id === selectedSport)?.label || 'Workout';
@@ -211,7 +225,7 @@ export default function RecordActivityScreen({ route, navigation }: any) {
         activeDurationSeconds: activeDurationSec,
         distanceKm: totalDistanceKm,
         caloriesBurned,
-        elevationGainMeters: 5,
+        elevationGainMeters: ActivityService.calculateElevationGain(routeCoordinates),
         routeCoordinates,
         splits: finalSplits,
         privacy: 'followers',
@@ -242,6 +256,7 @@ export default function RecordActivityScreen({ route, navigation }: any) {
             onPress: () => {
               resetTracking();
               navigation.navigate('ActivitySummary', {
+                activity,
                 sportType: selectedSport,
                 title: defaultTitle,
                 activeDurationSec,
@@ -279,7 +294,7 @@ export default function RecordActivityScreen({ route, navigation }: any) {
       <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={Colors.background} />
 
       {/* Top Navigation Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, compactLayout && styles.headerCompact]}>
         <TouchableOpacity
           style={styles.backBtn}
           onPress={() => {
@@ -304,7 +319,7 @@ export default function RecordActivityScreen({ route, navigation }: any) {
           <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>GPS Activity Tracker</Text>
+        <Text numberOfLines={1} style={[styles.headerTitle, compactLayout && styles.headerTitleCompact]}>GPS Activity Tracker</Text>
 
         {/* Show GPS state only after the user starts; avoid a redundant READY card. */}
         {isTracking && <View style={styles.gpsStatusIndicator}>
@@ -364,7 +379,7 @@ export default function RecordActivityScreen({ route, navigation }: any) {
             routeCoordinates={routeCoordinates}
             isTracking={isTracking}
             status={status}
-            height={360}
+          height={mapHeight}
           />
         </View>
 
@@ -431,7 +446,9 @@ export default function RecordActivityScreen({ route, navigation }: any) {
           <View style={styles.stoppedSummaryCard}>
             <View style={styles.stoppedHeaderRow}>
               <CheckCircle2 size={20} color={Colors.primary} />
-              <Text style={styles.stoppedTitle}>Workout Session Complete</Text>
+              <Text style={styles.stoppedTitle}>
+                {selectedSport === 'running' ? 'Run Session Ended' : selectedSport === 'walking' ? 'Walk Session Ended' : selectedSport === 'cycling' ? 'Ride Session Ended' : selectedSport === 'hiking' ? 'Hike Session Ended' : 'Workout Session Ended'}
+              </Text>
             </View>
             <Text style={styles.stoppedSub}>
               Review your route above. Save to persist this activity in your activity history and
@@ -445,7 +462,7 @@ export default function RecordActivityScreen({ route, navigation }: any) {
                 disabled={isSaving}
               >
                 <Trash2 size={16} color="#FF647C" />
-                <Text style={styles.discardBtnText}>Discard Activity</Text>
+                <Text style={styles.discardBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>Discard Activity</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -480,7 +497,7 @@ export default function RecordActivityScreen({ route, navigation }: any) {
 
       {/* BOTTOM CONTROLS DOCK */}
       {!isStopped && (
-        <View style={[styles.bottomDock, { bottom: Math.max(insets.bottom, 16) }]}>
+        <View style={[styles.bottomDock, compactLayout && styles.bottomDockCompact, { bottom: Math.max(insets.bottom, 16) }]}>
           {!isTracking ? (
             <TouchableOpacity
               style={styles.startBtn}
@@ -548,6 +565,7 @@ const createStyles = () => ({
     borderBottomColor: Colors.borderSubtle,
     backgroundColor: Colors.background,
   },
+  headerCompact: { paddingHorizontal: 12 },
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -563,6 +581,7 @@ const createStyles = () => ({
     fontWeight: '800',
     color: Colors.textPrimary,
   },
+  headerTitleCompact: { fontSize: 14, flexShrink: 1, textAlign: 'center', marginHorizontal: 6 },
   gpsStatusIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -792,6 +811,7 @@ const createStyles = () => ({
   },
   discardBtn: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -804,9 +824,12 @@ const createStyles = () => ({
     color: '#FF647C',
     fontSize: 14,
     fontWeight: '800',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   saveBtn: {
-    flex: 2,
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -837,6 +860,7 @@ const createStyles = () => ({
     shadowRadius: 6,
     elevation: 8,
   },
+  bottomDockCompact: { paddingHorizontal: 10 },
   startBtn: {
     backgroundColor: Colors.primary,
     borderRadius: 28,
@@ -862,7 +886,7 @@ const createStyles = () => ({
   },
   activeBtnRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 8,
   },
   pauseBtn: {
     flex: 1,
@@ -881,12 +905,12 @@ const createStyles = () => ({
     borderColor: Colors.primary,
   },
   pauseBtnText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
     color: Colors.textPrimary,
   },
   resumeBtnText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
     color: '#FFFFFF',
   },
@@ -907,7 +931,7 @@ const createStyles = () => ({
   },
   stopBtnText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
   },
 });

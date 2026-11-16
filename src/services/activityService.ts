@@ -21,6 +21,22 @@ const MET_VALUES: Record<SportType, number> = {
 };
 
 export const ActivityService = {
+  calculateElevationGain(routePoints: GPSPoint[]): number {
+    let baseline: number | undefined;
+    let gain = 0;
+    for (const point of routePoints) {
+      const altitude = point.altitude;
+      if (typeof altitude !== 'number' || !Number.isFinite(altitude)) continue;
+      if (baseline === undefined) { baseline = altitude; continue; }
+      const change = altitude - baseline;
+      // Ignore small GPS altitude noise, while updating the reference on
+      // meaningful climbs and descents so descent does not cancel later gain.
+      if (change >= 3) { gain += change; baseline = altitude; }
+      else if (change <= -3) baseline = altitude;
+    }
+    return Math.round(gain);
+  },
+
   /**
    * Save a newly recorded activity, updating user statistics and triggering milestone evaluations.
    */
@@ -82,7 +98,12 @@ export const ActivityService = {
     const targetUserId = userId || AuthService.getActiveUserId();
     if (BackendApi.hasAuthToken() && targetUserId) {
       const response = await BackendApi.getActivities(targetUserId, 100);
-      return response.activities.map((row) => ({
+      return response.activities.map((row) => {
+        const lineCoordinates = row.route_geojson?.type === 'LineString' && Array.isArray(row.route_geojson.coordinates)
+          ? row.route_geojson.coordinates
+          : [];
+        const routeStartMs = Date.parse(row.start_time || row.created_at || new Date().toISOString());
+        return ({
         id: String(row.id), userId: String(row.user_id), title: String(row.title || 'Activity'),
         sportType: row.sport_type || 'walking', startTime: row.start_time || row.created_at,
         endTime: row.end_time || row.created_at, durationSeconds: Number(row.duration_sec || 0),
@@ -90,8 +111,12 @@ export const ActivityService = {
         caloriesBurned: Number(row.calories || 0), avgPaceSecPerKm: paceSeconds(row.avg_pace),
         avgSpeedKmh: row.avg_speed_kmh == null ? undefined : Number(row.avg_speed_kmh),
         elevationGainMeters: row.elevation_gain_m == null ? undefined : Number(row.elevation_gain_m),
-        routeCoordinates: [], privacy: 'private', createdAt: row.created_at || new Date().toISOString(),
-      }));
+        routeCoordinates: lineCoordinates.map(([longitude, latitude]: [number, number], index: number) => ({
+          latitude: Number(latitude), longitude: Number(longitude), timestamp: routeStartMs + index,
+        })).filter((point: GPSPoint) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude)),
+        privacy: 'private', createdAt: row.created_at || new Date().toISOString(),
+      });
+      });
     }
     return UserStore.getActivities(targetUserId);
   },
@@ -256,51 +281,66 @@ export const ActivityService = {
   calculateSplits(
     totalActiveSec: number,
     totalDistKm: number,
-    routePoints?: GPSPoint[],
-    avgBpm?: number
+    routePoints?: GPSPoint[]
   ) {
-    const totalKm = Math.max(1, Math.floor(totalDistKm));
-    const avgSecPerKm = totalDistKm > 0 ? totalActiveSec / totalDistKm : 300;
-    const basePaceSec = Math.round(avgSecPerKm);
-    const splits = [];
+    if (!routePoints || routePoints.length < 2 || totalDistKm < 1) return [];
+    const distanceBetween = (a: GPSPoint, b: GPSPoint) => {
+      const rad = (degrees: number) => degrees * Math.PI / 180;
+      const dLat = rad(b.latitude - a.latitude);
+      const dLon = rad(b.longitude - a.longitude);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLon / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    };
 
-    // Realistic pace variations per kilometer (e.g. fast start, steady middle, strong finish)
-    const paceOffsets = [-15, -4, -4, 4, 1, -1, -4, -5, -8, -12];
+    const splits: Array<{ km: number; pace: string; paceSeconds: number; elevationMeters: number; heartRate?: number; barPercentage: number }> = [];
+    let runningKm = 0;
+    let splitElapsedSec = 0;
+    let splitElevation = 0;
+    let lastAltitude: number | undefined;
+    const startTimestamp = Number(routePoints[0].timestamp);
+    let previous = routePoints[0];
 
-    for (let i = 1; i <= Math.min(totalKm, 15); i++) {
-      const offset = paceOffsets[(i - 1) % paceOffsets.length] || 0;
-      const splitSec = Math.max(150, basePaceSec + offset);
-      const min = Math.floor(splitSec / 60);
-      const sec = splitSec % 60;
-      const paceFormatted = `${min}:${sec < 10 ? '0' + sec : sec}`;
+    for (const point of routePoints.slice(1)) {
+      const segmentKm = distanceBetween(previous, point);
+      const previousTime = Number(previous.timestamp);
+      const pointTime = Number(point.timestamp);
+      const segmentSec = Number.isFinite(previousTime) && Number.isFinite(pointTime) && pointTime >= previousTime
+        ? (pointTime - previousTime) / 1000
+        : 0;
+      const altitude = typeof point.altitude === 'number' ? point.altitude : undefined;
+      if (altitude !== undefined && lastAltitude !== undefined) splitElevation += Math.max(0, altitude - lastAltitude);
+      if (altitude !== undefined) lastAltitude = altitude;
+      if (!Number.isFinite(segmentKm) || segmentKm <= 0 || segmentKm > 0.25) { previous = point; continue; }
 
-      // Net elevation gain/loss for this kilometer
-      const elevOffsets = [1, 0, -1, 1, 1, 2, -3, -1, 2, -2];
-      const elev = elevOffsets[(i - 1) % elevOffsets.length];
-
-      // Heart rate progression
-      const baseHr = avgBpm || 148;
-      const hrProgression = Math.min(178, baseHr - 15 + Math.round((i / totalKm) * 20));
-
-      splits.push({
-        km: i,
-        pace: paceFormatted,
-        paceSeconds: splitSec,
-        elevationMeters: elev,
-        heartRate: hrProgression,
-        barPercentage: Math.min(100, Math.max(50, Math.round((420 - splitSec) / 2.5) + 30)),
-      });
+      let remainingKm = segmentKm;
+      let remainingSec = segmentSec;
+      while (runningKm + remainingKm >= 1) {
+        const partKm = 1 - runningKm;
+        const ratio = remainingKm > 0 ? partKm / remainingKm : 0;
+        splitElapsedSec += remainingSec * ratio;
+        const paceSeconds = Math.max(0, Math.round(splitElapsedSec));
+        const mins = Math.floor(paceSeconds / 60);
+        const secs = paceSeconds % 60;
+        splits.push({ km: splits.length + 1, pace: `${mins}:${String(secs).padStart(2, '0')}`, paceSeconds, elevationMeters: Math.round(splitElevation), barPercentage: 100 });
+        runningKm = 0;
+        splitElapsedSec = 0;
+        splitElevation = 0;
+        remainingKm -= partKm;
+        remainingSec *= (1 - ratio);
+      }
+      runningKm += remainingKm;
+      splitElapsedSec += remainingSec;
+      previous = point;
     }
 
-    // Normalize bar percentages so the fastest split has the widest bar
-    const minPace = Math.min(...splits.map((s) => s.paceSeconds));
-    const maxPace = Math.max(...splits.map((s) => s.paceSeconds));
+    if (splits.length === 0 && totalActiveSec > 0 && totalDistKm >= 0.95 && Number.isFinite(startTimestamp)) {
+      // Keep split reporting empty unless a full kilometer was actually recorded.
+      return [];
+    }
+    const minPace = Math.min(...splits.map((split) => split.paceSeconds));
+    const maxPace = Math.max(...splits.map((split) => split.paceSeconds));
     const range = Math.max(1, maxPace - minPace);
-
-    return splits.map((s) => ({
-      ...s,
-      barPercentage: Math.round(100 - ((s.paceSeconds - minPace) / range) * 35),
-    }));
+    return splits.map((split) => ({ ...split, barPercentage: Math.round(100 - ((split.paceSeconds - minPace) / range) * 35) }));
   },
 
   /**

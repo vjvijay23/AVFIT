@@ -338,8 +338,13 @@ export const BackendApi = {
   likeCommunityPost(postId: string) {
     return apiRequest<{ success: boolean; hasLiked: boolean; likesCount: number }>(`/community/posts/${encodeURIComponent(postId)}/likes`, { method: 'POST' });
   },
-  createCommunityPost(content: string, visibility: 'public' | 'followers' | 'private' = 'public') {
-    return apiRequest(`/community/posts`, { method: 'POST', body: JSON.stringify({ content, visibility, postType: 'general' }) });
+  createCommunityPost(
+    content: string,
+    visibility: 'public' | 'followers' | 'private' = 'public',
+    postType: 'general' | 'workout_complete' | 'food_scan' | 'step_milestone' | 'trophy_unlock' = 'general',
+    metadata?: Record<string, unknown>,
+  ) {
+    return apiRequest(`/community/posts`, { method: 'POST', body: JSON.stringify({ content, visibility, postType, metadata }) });
   },
   getPostComments(postId: string) {
     return apiRequest<{ success: boolean; comments: Array<Record<string, any>> }>(`/community/posts/${encodeURIComponent(postId)}/comments`);

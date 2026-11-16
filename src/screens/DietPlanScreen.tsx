@@ -33,6 +33,7 @@ export default function DietPlanScreen({ navigation, route }: any) {
   const [manualCarbs, setManualCarbs] = useState('');
   const [manualFat, setManualFat] = useState('');
   const [savingMeal, setSavingMeal] = useState(false);
+  const [manualEntryError, setManualEntryError] = useState('');
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [notice, setNotice] = useState('');
@@ -47,6 +48,7 @@ export default function DietPlanScreen({ navigation, route }: any) {
       navigation.navigate('Login');
       return;
     }
+    setManualEntryError('');
     setManualEntryOpen(true);
   };
 
@@ -94,10 +96,10 @@ export default function DietPlanScreen({ navigation, route }: any) {
     const calories = Number(manualCalories);
     const dishName = manualName.trim();
     if (!dishName || !Number.isFinite(calories) || calories <= 0 || calories > 10000) {
-      setNotice('Add a food name and a calorie value from 1 to 10,000.');
+      setManualEntryError('Enter a food name and calories from 1 to 10,000 kcal.');
       return;
     }
-    setSavingMeal(true); setNotice('');
+    setSavingMeal(true); setManualEntryError('');
     try {
       await BackendApi.createMeal({
         dishName, portionGrams: 100, calories,
@@ -113,7 +115,7 @@ export default function DietPlanScreen({ navigation, route }: any) {
       await loadNutrition();
       setNotice(`${dishName} added to today’s food log.`);
     } catch (error: any) {
-      setNotice(error?.message || 'Could not save this entry. Please try again.');
+      setManualEntryError(error?.message || 'Could not save this entry. Check your connection and try again.');
     } finally { setSavingMeal(false); }
   };
 
@@ -224,6 +226,7 @@ export default function DietPlanScreen({ navigation, route }: any) {
             <View style={[styles.manualCard, { paddingBottom: Math.max(insets.bottom, 20) }]}>
               <View style={styles.manualHeader}><View><Text style={styles.manualTitle}>Add food</Text><Text style={styles.manualSubtitle}>Log your meal manually</Text></View><TouchableOpacity style={styles.modalClose} onPress={() => setManualEntryOpen(false)} accessibilityLabel="Close manual meal form"><X color={Colors.textSecondary} size={20} /></TouchableOpacity></View>
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                {!!manualEntryError && <View accessibilityRole="alert" style={styles.manualError}><Text style={styles.manualErrorText}>{manualEntryError}</Text></View>}
                 <Text style={styles.label}>Food name</Text>
                 <TextInput value={manualName} onChangeText={setManualName} placeholder="e.g. Idli and sambar" placeholderTextColor={Colors.textMuted} style={styles.input} maxLength={120} returnKeyType="next" />
                 <Text style={styles.label}>Meal</Text>
@@ -346,6 +349,8 @@ const createStyles = () => ({
   manualTitle: { color: Colors.textPrimary, fontSize: 22, fontWeight: '900' },
   manualSubtitle: { color: Colors.textSecondary, fontSize: 13, marginTop: 3 },
   modalClose: { width: 38, height: 38, borderRadius: 13, backgroundColor: Colors.backgroundLight, alignItems: 'center', justifyContent: 'center' },
+  manualError: { backgroundColor: '#FDE8E7', borderColor: '#F4B6B3', borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 14 },
+  manualErrorText: { color: '#A52E2A', fontSize: 13, lineHeight: 18, fontWeight: '700' },
   categoryButton: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, backgroundColor: Colors.backgroundLight, borderWidth: 1, borderColor: Colors.border, borderRadius: 14 },
   categoryButtonText: { color: Colors.textPrimary, fontSize: 14, fontWeight: '700' },
   categoryOptions: { backgroundColor: Colors.surface, borderRadius: 12, marginTop: 5, borderWidth: 1, borderColor: Colors.borderSubtle, overflow: 'hidden' },

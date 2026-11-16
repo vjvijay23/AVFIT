@@ -34,6 +34,7 @@ import {
   Save,
   Check,
   ChevronRight,
+  ChevronDown,
   X,
 } from 'lucide-react-native';
 
@@ -86,6 +87,7 @@ export default function FoodScannerScreen({ navigation }: any) {
   const scanInFlight = useRef(false);
   const [selectedImageUri, setSelectedImageUri] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<MealCategory>('Lunch');
+  const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
   const [portionGrams, setPortionGrams] = useState(350);
   const [isSaved, setIsSaved] = useState(false);
   const [mealId, setMealId] = useState<string | null>(null);
@@ -269,28 +271,11 @@ export default function FoodScannerScreen({ navigation }: any) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Meal Category Selector */}
-        <View style={styles.categoryRow}>
-          {MEAL_CATEGORIES.map((cat) => (
-            <TouchableOpacity
-              key={cat}
-              style={[
-                styles.categoryPill,
-                selectedCategory === cat && styles.categoryPillActive,
-              ]}
-              onPress={() => setSelectedCategory(cat)}
-            >
-              <Text
-                style={[
-                  styles.categoryText,
-                  selectedCategory === cat && styles.categoryTextActive,
-                ]}
-              >
-                {cat}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        {/* Meal category is a compact dropdown so it does not crowd the scanner. */}
+        <TouchableOpacity style={styles.categoryDropdown} onPress={() => setCategoryPickerVisible(true)} accessibilityRole="button" accessibilityLabel={`Meal category, ${selectedCategory}. Choose another category.`}>
+          <View><Text style={styles.categoryHint}>MEAL CATEGORY</Text><Text style={styles.categoryDropdownValue}>{selectedCategory}</Text></View>
+          <ChevronDown size={19} color={Colors.primary} />
+        </TouchableOpacity>
 
         {screenNotice && <>
           <AppNoticeCard message={screenNotice.message} tone={screenNotice.tone} compact />
@@ -451,6 +436,21 @@ export default function FoodScannerScreen({ navigation }: any) {
         </View>}
       </ScrollView>
 
+      <Modal visible={categoryPickerVisible} transparent animationType="fade" onRequestClose={() => setCategoryPickerVisible(false)}>
+        <TouchableOpacity activeOpacity={1} style={styles.categoryModalOverlay} onPress={() => setCategoryPickerVisible(false)}>
+          <View style={styles.categoryMenu}>
+            <View style={styles.categoryMenuHeader}><Text style={styles.categoryMenuTitle}>Choose meal</Text><TouchableOpacity onPress={() => setCategoryPickerVisible(false)} accessibilityLabel="Close meal category menu"><X size={19} color={Colors.textSecondary} /></TouchableOpacity></View>
+            {MEAL_CATEGORIES.map((category) => {
+              const active = selectedCategory === category;
+              return <TouchableOpacity key={category} style={[styles.categoryOption, active && styles.categoryOptionActive]} onPress={() => { setSelectedCategory(category); setCategoryPickerVisible(false); }} accessibilityRole="button" accessibilityState={{ selected: active }}>
+                <Text style={[styles.categoryOptionText, active && styles.categoryOptionTextActive]}>{category}</Text>
+                {active && <Check size={18} color={Colors.primary} />}
+              </TouchableOpacity>;
+            })}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
       <Modal
         visible={!!selectedMeal}
         transparent
@@ -570,33 +570,17 @@ const createStyles = () => ({
   scrollContent: {
     paddingHorizontal: 20,
   },
-  categoryRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginVertical: 12,
-  },
-  categoryPill: {
-    flex: 1,
-    minHeight: 46,
-    paddingVertical: 10,
-    alignItems: 'center',
-    backgroundColor: '#0D1824',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#203846',
-  },
-  categoryPillActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  categoryText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  categoryTextActive: {
-    color: '#FFFFFF',
-  },
+  categoryDropdown: { minHeight: 58, marginVertical: 12, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 16, borderWidth: 1, borderColor: '#203846', backgroundColor: '#0D1824' },
+  categoryHint: { color: Colors.textMuted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  categoryDropdownValue: { color: Colors.textPrimary, fontSize: 15, fontWeight: '800', marginTop: 3 },
+  categoryModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.62)', justifyContent: 'center', padding: 24 },
+  categoryMenu: { backgroundColor: Colors.surface, borderRadius: 22, borderWidth: 1, borderColor: Colors.borderSubtle, padding: 16 },
+  categoryMenuHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 12, marginBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.borderSubtle },
+  categoryMenuTitle: { color: Colors.textPrimary, fontSize: 17, fontWeight: '900' },
+  categoryOption: { minHeight: 50, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 13 },
+  categoryOptionActive: { backgroundColor: Colors.primarySoft },
+  categoryOptionText: { color: Colors.textPrimary, fontSize: 14, fontWeight: '700' },
+  categoryOptionTextActive: { color: Colors.primary, fontWeight: '900' },
   cameraBox: {
     height: 250,
     backgroundColor: '#0D1824',

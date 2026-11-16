@@ -19,6 +19,7 @@ ios/Pods/
 .env.local
 .env.production
 *.jks
+android/app/avfit-upload-signing.properties
 *.p8
 *.p12
 *.key
@@ -37,6 +38,7 @@ Thumbs.db
 
 # Local build artifacts and generated test outputs
 *.apk
+*.aab
 .codex-build/
 android/.codex-build/
 android/android/

@@ -1,6 +1,6 @@
 import { useThemeStyles } from '../theme/ThemeContext';
 import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -11,6 +11,7 @@ import {
   Dumbbell,
   Camera,
   Utensils,
+  MessageCircle,
 } from 'lucide-react-native';
 
 // Tab Screens (Original Core Features)
@@ -39,10 +40,11 @@ import GymWorkoutDetailScreen from '../screens/activity/GymWorkoutDetailScreen';
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
-function MainTabs() {
+function MainTabs({ navigation }: any) {
   const styles = useThemeStyles(createStyles);
   const insets = useSafeAreaInsets();
   return (
+    <View style={{ flex: 1 }}>
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
@@ -139,6 +141,16 @@ function MainTabs() {
         }}
       />
     </Tab.Navigator>
+    <TouchableOpacity
+      style={[styles.communityFab, { bottom: Math.max(insets.bottom, 14) + 88 }]}
+      onPress={() => navigation.navigate('Community')}
+      activeOpacity={0.86}
+      accessibilityRole="button"
+      accessibilityLabel="Open fitness community"
+    >
+      <MessageCircle size={18} color="#FFFFFF" strokeWidth={2.5} />
+    </TouchableOpacity>
+    </View>
   );
 }
 
@@ -230,4 +242,20 @@ const createStyles = () => ({
   },
   tabBarItem: { paddingTop: 3 },
   tabBarLabel: { fontSize: 9, fontWeight: '800', marginTop: 2, marginBottom: 2 },
+  communityFab: {
+    position: 'absolute',
+    right: 18,
+    zIndex: 20,
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+    backgroundColor: Colors.primary,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 5,
+  },
 });

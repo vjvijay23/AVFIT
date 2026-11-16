@@ -106,7 +106,7 @@ export const LiveWalkingAnalyzerScreen: React.FC<LiveWalkingAnalyzerScreenProps>
       {showBatteryBanner &&
         (!permissionState.canStartForegroundTracking ||
           permissionState.backgroundLocation !== 'granted') && (
-          <View style={[styles.bannerContainer, { top: insets.top + 64 }]}>
+          <View style={[styles.bannerContainer, { top: insets.top + (errorMessage ? 126 : 64) }]}>
             <View style={styles.bannerIconBox}>
               <ShieldAlert size={18} color="#FFD166" />
             </View>

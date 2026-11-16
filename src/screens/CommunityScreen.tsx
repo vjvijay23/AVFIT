@@ -21,6 +21,8 @@ import {
   Plus,
   Sparkles,
   UserRound,
+  Activity,
+  ChevronLeft,
 } from 'lucide-react-native';
 import { BackendApi } from '../services/backendApi';
 import AppNoticeCard from '../components/common/AppNoticeCard';
@@ -53,6 +55,7 @@ export default function CommunityScreen({ navigation }: any) {
         avatarEmoji: post.avatar_url || '',
         badge: String(post.post_type || 'general').replaceAll('_', ' '),
         content: post.content,
+        activity: post.post_type === 'workout_complete' ? post.metadata?.activity || null : null,
         stats: '',
         likes: Number(post.likes_count || 0),
         comments: Number(post.comments_count || 0),
@@ -158,7 +161,10 @@ export default function CommunityScreen({ navigation }: any) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        
+        <TouchableOpacity style={styles.communityBackButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back to AVFIT">
+          <ChevronLeft size={18} color={Colors.primary} />
+          <Text style={styles.communityBackText}>Back to AVFIT</Text>
+        </TouchableOpacity>
         {/* Top Header */}
         <View style={styles.topHeader}>
           <Text style={styles.screenTitle}>Fitness Community</Text>
@@ -216,16 +222,30 @@ export default function CommunityScreen({ navigation }: any) {
                 <Text style={styles.postTime}>{post.timeAgo}</Text>
               </View>
               <View style={styles.achievementBadge}>
-                <Text style={styles.achievementText}>{post.badge}</Text>
+                <Text style={styles.achievementText}>{post.activity ? 'workout' : post.badge}</Text>
               </View>
             </View>
 
-            <Text style={styles.postBody}>{post.content}</Text>
-
-            <View style={styles.statsPill}>
-              <Flame size={12} color={Colors.accentOrange} fill={Colors.accentOrange} />
-              <Text style={styles.statsText}>{post.stats}</Text>
-            </View>
+            {post.activity ? (
+              <View style={styles.activityPostCard}>
+                <View style={styles.activityPostHeader}>
+                  <View style={styles.activityPostIcon}><Activity size={17} color={Colors.primary} strokeWidth={2.5} /></View>
+                  <Text style={styles.activityPostEyebrow}>WORKOUT COMPLETE</Text>
+                  <Text style={styles.activityPostSport}>{String(post.activity.sportType || 'Activity').replace('_', ' ')}</Text>
+                </View>
+                <Text style={styles.activityPostTitle}>{post.activity.title || 'Activity session'}</Text>
+                <View style={styles.activityPostHero}>
+                  <Text style={styles.activityPostDistance}>{Number(post.activity.distanceKm || 0).toFixed(2)}</Text>
+                  <Text style={styles.activityPostUnit}>KM</Text>
+                  <View style={styles.activityPostStats}>
+                    <View style={styles.activityPostStat}><Text style={styles.activityPostValue}>{formatActivityDuration(Number(post.activity.durationSeconds || 0))}</Text><Text style={styles.activityPostLabel}>TIME</Text></View>
+                    <View style={styles.activityPostStat}><Text style={styles.activityPostValue}>{post.activity.pace || '--:--'}</Text><Text style={styles.activityPostLabel}>PACE /KM</Text></View>
+                    <View style={styles.activityPostStat}><Text style={styles.activityPostValue}>{Number(post.activity.caloriesBurned || 0)}</Text><Text style={styles.activityPostLabel}>KCAL</Text></View>
+                  </View>
+                </View>
+                {post.content ? <Text style={styles.activityPostCaption}>{post.content}</Text> : null}
+              </View>
+            ) : <Text style={styles.postBody}>{post.content}</Text>}
 
             <View style={styles.actionsBar}>
               <TouchableOpacity
@@ -283,6 +303,8 @@ export default function CommunityScreen({ navigation }: any) {
 }
 
 const createStyles = () => ({
+  communityBackButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', marginBottom: 6, paddingVertical: 5, paddingRight: 10 },
+  communityBackText: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
   commentsBox: { borderTopWidth: 1, borderTopColor: Colors.borderSubtle, marginTop: 14, paddingTop: 13 },
   commentItem: { color: Colors.textSecondary, backgroundColor: Colors.surfaceWarm, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8, fontSize: 14, lineHeight: 21 },
   commentComposer: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 11 },
@@ -411,6 +433,20 @@ const createStyles = () => ({
     lineHeight: 19,
     marginBottom: 10,
   },
+  activityPostCard: { marginTop: 14, borderRadius: 18, padding: 14, backgroundColor: Colors.surfaceWarm, borderWidth: 1, borderColor: Colors.border },
+  activityPostHeader: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  activityPostIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.background },
+  activityPostEyebrow: { color: Colors.primary, fontSize: 10, fontWeight: '900', letterSpacing: 0.7, flex: 1 },
+  activityPostSport: { color: Colors.textSecondary, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' },
+  activityPostTitle: { color: Colors.textPrimary, fontSize: 17, fontWeight: '900', marginTop: 12 },
+  activityPostHero: { marginTop: 12, padding: 12, borderRadius: 14, backgroundColor: Colors.background },
+  activityPostDistance: { color: Colors.primary, fontSize: 34, fontWeight: '900', letterSpacing: -1 },
+  activityPostUnit: { color: Colors.textSecondary, fontSize: 10, fontWeight: '900', letterSpacing: 1, marginTop: -3 },
+  activityPostStats: { flexDirection: 'row', marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.borderSubtle },
+  activityPostStat: { flex: 1 },
+  activityPostValue: { color: Colors.textPrimary, fontSize: 13, fontWeight: '900' },
+  activityPostLabel: { color: Colors.textMuted, fontSize: 8, fontWeight: '800', marginTop: 3, letterSpacing: 0.5 },
+  activityPostCaption: { color: Colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 10 },
   statsPill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -445,3 +481,11 @@ const createStyles = () => ({
     fontWeight: '600',
   },
 });
+
+function formatActivityDuration(seconds: number) {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remaining = total % 60;
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}` : `${minutes}:${String(remaining).padStart(2, '0')}`;
+}
