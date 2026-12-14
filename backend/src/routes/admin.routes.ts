@@ -22,6 +22,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
         trafficRes,
         featuresRes,
         recentUsersRes,
+        hourlyRes,
       ] = await Promise.all([
         pool.query(`SELECT COUNT(*)::int AS count FROM profiles`),
         pool.query(`
@@ -89,6 +90,31 @@ export async function adminRoutes(fastify: FastifyInstance) {
           ORDER BY last_seen DESC
           LIMIT 30
         `),
+        pool.query(`
+          WITH hours AS (
+            SELECT generate_series(0, 23) AS hr
+          ),
+          events AS (
+            SELECT EXTRACT(HOUR FROM (created_at AT TIME ZONE 'Asia/Kolkata'))::int AS hr FROM profiles
+            UNION ALL
+            SELECT EXTRACT(HOUR FROM (updated_at AT TIME ZONE 'Asia/Kolkata'))::int AS hr FROM profiles
+            UNION ALL
+            SELECT EXTRACT(HOUR FROM (created_at AT TIME ZONE 'Asia/Kolkata'))::int AS hr FROM recorded_activities
+            UNION ALL
+            SELECT EXTRACT(HOUR FROM (logged_at AT TIME ZONE 'Asia/Kolkata'))::int AS hr FROM meals
+            UNION ALL
+            SELECT EXTRACT(HOUR FROM (completed_at AT TIME ZONE 'Asia/Kolkata'))::int AS hr FROM strength_workouts
+            UNION ALL
+            SELECT EXTRACT(HOUR FROM (created_at AT TIME ZONE 'Asia/Kolkata'))::int AS hr FROM posts
+          )
+          SELECT
+            h.hr AS hour,
+            COALESCE(COUNT(e.hr), 0)::int AS count
+          FROM hours h
+          LEFT JOIN events e ON e.hr = h.hr
+          GROUP BY h.hr
+          ORDER BY h.hr ASC
+        `),
       ]);
 
       const totalUsers = usersRes.rows[0]?.count || 0;
@@ -96,12 +122,30 @@ export async function adminRoutes(fastify: FastifyInstance) {
       const f = featuresRes.rows[0] || {};
       const pct = (n: number) => Math.min(100, Math.round((Number(n || 0) / denom) * 100));
 
+      const hourlyActivity = (hourlyRes.rows || []).map((r: any) => ({
+        hour: Number(r.hour),
+        label: `${String(r.hour).padStart(2, '0')}:00`,
+        count: Number(r.count || 0),
+      }));
+      const peakHourObj = hourlyActivity.reduce(
+        (best: any, cur: any) => (cur.count > best.count ? cur : best),
+        { hour: 18, label: '18:00', count: 0 }
+      );
+      const formatHour12 = (h: number) => {
+        const suffix = h >= 12 ? 'PM' : 'AM';
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        return `${h12} ${suffix}`;
+      };
+      const peakWindow = `${formatHour12(peakHourObj.hour)} – ${formatHour12((peakHourObj.hour + 1) % 24)} IST`;
+
       return {
         success: true,
         generatedAt: new Date().toISOString(),
         totalUsers,
         activeUsers: active24hRes.rows[0]?.count || 0,
         newUsers7d: new7dRes.rows[0]?.count || 0,
+        peakWindow,
+        hourlyActivity,
         traffic: trafficRes.rows,
         features: [
           { name: 'AI Food Scanner & Meals', pct: pct(f.meal_users), users: Number(f.meal_users || 0) },
