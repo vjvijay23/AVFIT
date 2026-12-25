@@ -712,6 +712,8 @@ export default function FitnessOnboardingScreen({
             style={styles.backButton}
             onPress={() => setCurrentStep(currentStep - 1)}
             disabled={isSaving}
+          accessibilityRole="button"
+          accessibilityLabel="Go to previous onboarding step"
           >
             <ChevronLeft size={20} color={Colors.textPrimary} />
             <Text style={styles.backButtonText}>Back</Text>
@@ -723,6 +725,8 @@ export default function FitnessOnboardingScreen({
           onPress={handleNext}
           disabled={isSaving}
           activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={currentStep === 4 ? 'Save profile and launch AVFIT' : 'Continue to next onboarding step'}
         >
           {isSaving ? (
             <ActivityIndicator color="#FFFFFF" />
@@ -756,7 +760,7 @@ const createStyles = () => ({
     backgroundColor: Colors.background,
   },
   topBar: {
-    paddingTop: Platform.OS === 'ios' ? 52 : 36,
+    paddingTop: 12,
     paddingHorizontal: 20,
     paddingBottom: 14,
     backgroundColor: '#0D1824',

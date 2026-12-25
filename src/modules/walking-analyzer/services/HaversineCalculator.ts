@@ -90,11 +90,17 @@ export function filterAndComputeIncrementalDistance(
   }
 
   // 4. Stationary Drift / GPS Noise Filter
-  // If displacement is less than threshold and sensor indicates stationary speed
+  // Reject micro-drift below threshold, or indoor GPS wobble within the accuracy radius when sensor speed is ~0.
   const reportedSpeed = newPoint.speed !== null && newPoint.speed !== undefined ? newPoint.speed : calculatedSpeedMps;
+  const accuracyDriftRadius = Math.max(config.minStationaryDistanceMeters, newPoint.accuracy * 0.5);
   if (
-    distanceMeters < config.minStationaryDistanceMeters &&
-    reportedSpeed < config.minStationarySpeedThresholdMps
+    (distanceMeters < config.minStationaryDistanceMeters &&
+      reportedSpeed < config.minStationarySpeedThresholdMps) ||
+    (newPoint.speed !== null &&
+      newPoint.speed !== undefined &&
+      newPoint.speed >= 0 &&
+      newPoint.speed < 0.25 &&
+      distanceMeters < accuracyDriftRadius)
   ) {
     return {
       accepted: false,

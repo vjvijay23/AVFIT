@@ -93,7 +93,7 @@ export default function AchievementsScreen({ navigation }: AchievementsScreenPro
       {/* Top Header */}
       <View style={styles.topHeader}>
         {navigation?.goBack && (
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
             <ChevronLeft size={22} color={Colors.textPrimary} />
           </TouchableOpacity>
         )}
@@ -196,6 +196,8 @@ export default function AchievementsScreen({ navigation }: AchievementsScreenPro
               ]}
               onPress={() => setSelectedCategory(cat.id)}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`Show ${cat.label} achievements`}
             >
               <Text
                 style={[
@@ -282,6 +284,8 @@ export default function AchievementsScreen({ navigation }: AchievementsScreenPro
                         style={styles.shareButton}
                         onPress={() => handleShare(def)}
                         activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${item.isShared ? 'Share again' : 'Share'} ${def.title} achievement`}
                       >
                         <Share2 size={13} color={item.isShared ? Colors.primary : Colors.textSecondary} />
                         <Text
@@ -336,7 +340,7 @@ const createStyles = () => ({
     backgroundColor: Colors.background,
   },
   topHeader: {
-    paddingTop: Platform.OS === 'ios' ? 52 : 36,
+    paddingTop: 12,
     paddingHorizontal: 20,
     paddingBottom: 14,
     backgroundColor: '#0D1824',

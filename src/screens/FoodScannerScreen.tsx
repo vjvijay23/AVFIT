@@ -16,13 +16,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { launchCamera, launchImageLibrary, type Asset, type ImagePickerResponse } from 'react-native-image-picker';
-import { Colors } from '../theme/colors';
+import { Colors, DesignTokens } from '../theme/colors';
+import { AmbientAuroraBackdrop, AuroraSurface } from '../components/common/AuroraSurface';
 import { FoodNutritionEstimate } from '../types';
 import { ActivityService } from '../services/activityService';
 import { AuthService } from '../services/auth';
 import { BackendApi } from '../services/backendApi';
 import { adjustNutritionPortion } from '../services/foodNutrition';
 import AppNoticeCard from '../components/common/AppNoticeCard';
+import MealShareCardModal, { MealShareData } from '../components/share/MealShareCardModal';
 import {
   Camera as CameraIcon,
   Sparkles,
@@ -32,6 +34,7 @@ import {
   Utensils,
   Image as ImageIcon,
   Save,
+  Share2,
   Check,
   ChevronRight,
   ChevronDown,
@@ -93,6 +96,7 @@ export default function FoodScannerScreen({ navigation }: any) {
   const [mealId, setMealId] = useState<string | null>(null);
   const [recentMeals, setRecentMeals] = useState<Array<Record<string, any>>>([]);
   const [selectedMeal, setSelectedMeal] = useState<Record<string, any> | null>(null);
+  const [shareMealData, setShareMealData] = useState<MealShareData | null>(null);
   const [screenNotice, setScreenNotice] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
 
   const requireSignIn = () => {
@@ -252,12 +256,13 @@ export default function FoodScannerScreen({ navigation }: any) {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) }]}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 14) }]}>
       <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={Colors.background} />
+      {mode === 'dark' && <AmbientAuroraBackdrop />}
 
       {/* Screen Header */}
       <View style={styles.topHeader}>
-        <Text style={styles.screenTitle}>AI Food Vision</Text>
+        <Text style={styles.screenTitle}>Food scan</Text>
         <View style={styles.aiBadge}>
           <Sparkles size={14} color={Colors.primary} />
           <Text style={styles.aiBadgeText}>AI Food Scan</Text>
@@ -284,23 +289,29 @@ export default function FoodScannerScreen({ navigation }: any) {
           </TouchableOpacity>}
         </>}
 
-        {/* Viewfinder Camera Box */}
+        {/* Viewfinder Camera Box with NOURIQ Corner Reticle */}
         <View style={styles.cameraBox}>
           {selectedImageUri ? (
             <Image source={{ uri: selectedImageUri }} style={styles.previewImage} resizeMode="contain" />
           ) : (
             <View style={styles.viewfinderCenter}>
               <View style={styles.cameraIconCircle}>
-                <CameraIcon size={30} color={Colors.primary} />
+                <CameraIcon size={30} color={Colors.primaryLight} />
               </View>
-              <Text style={styles.cameraPrompt}>Photograph the full meal in good light</Text>
+              <Text style={styles.cameraPrompt}>Capture or choose a meal photo</Text>
             </View>
           )}
 
+          {/* White Corner Reticle Brackets */}
+          <View pointerEvents="none" style={[styles.reticleCorner, styles.reticleTL]} />
+          <View pointerEvents="none" style={[styles.reticleCorner, styles.reticleTR]} />
+          <View pointerEvents="none" style={[styles.reticleCorner, styles.reticleBL]} />
+          <View pointerEvents="none" style={[styles.reticleCorner, styles.reticleBR]} />
+
           {isScanning && (
             <View style={styles.scanningOverlay}>
-              <ActivityIndicator size="large" color="#FFFFFF" />
-              <Text style={styles.scanningText}>{scanStage || 'Analyzing nutrition with AI Vision…'}</Text>
+              <ActivityIndicator size="large" color={Colors.primaryLight} />
+              <Text style={styles.scanningText}>{scanStage || 'Checking nutrition database…'}</Text>
             </View>
           )}
         </View>
@@ -308,8 +319,8 @@ export default function FoodScannerScreen({ navigation }: any) {
         {/* Camera & Gallery Action Buttons */}
         <View style={styles.actionRow}>
           <TouchableOpacity style={styles.captureBtn} onPress={handleCaptureImage} activeOpacity={0.8} disabled={isScanning}>
-            <CameraIcon size={16} color="#FFFFFF" />
-            <Text style={styles.captureBtnText}>Scan with Camera</Text>
+            <CameraIcon size={16} color={Colors.onWhitePill} />
+            <Text style={styles.captureBtnText}>Take a photo</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.galleryBtn} onPress={handlePickImage} activeOpacity={0.8} disabled={isScanning}>
@@ -327,14 +338,59 @@ export default function FoodScannerScreen({ navigation }: any) {
         {scannedResult && <View style={styles.resultCard}>
           <View style={styles.dishHeader}>
             <View style={{ flex: 1 }}>
+              <Text style={styles.categoryHint}>{selectedCategory.toUpperCase()} · {new Date().toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase()}</Text>
               <Text style={styles.dishTitle}>{scannedResult.dish_name}</Text>
-              <Text style={styles.dishSub}>Estimated for {portionGrams}g portion • Approximate values</Text>
+              <Text style={styles.dishSub}>{portionGrams} g serving · AI estimate</Text>
             </View>
             <View style={styles.confidencePill}>
-              <CheckCircle size={12} color="#2DF461" />
-              <Text style={styles.confidenceText}>{scannedResult.confidence} confidence</Text>
+              <CheckCircle size={12} color={Colors.success} />
+              <Text style={styles.confidenceText}>{scannedResult.confidence}</Text>
             </View>
           </View>
+
+          {/* NOURIQ Aurora Calorie Receipt */}
+          <AuroraSurface style={styles.caloriesBanner} borderRadius={20}>
+            <View style={styles.calorieHeroCopy}>
+              <Text style={styles.calorieBigNumber}>{scannedResult.calories}</Text>
+              <Text style={styles.calorieLabel}>CALORIES</Text>
+              <View style={styles.portionControlRow}>
+                <TouchableOpacity style={styles.portionBtn} onPress={() => handleAdjustPortion(-50)} accessibilityLabel="Reduce serving by 50 grams">
+                  <Minus size={14} color={Colors.onAurora} />
+                </TouchableOpacity>
+                <Text style={styles.portionText}>{portionGrams}g</Text>
+                <TouchableOpacity style={styles.portionBtn} onPress={() => handleAdjustPortion(50)} accessibilityLabel="Increase serving by 50 grams">
+                  <Plus size={14} color={Colors.onAurora} />
+                </TouchableOpacity>
+              </View>
+            </View>
+            {selectedImageUri ? <Image source={{ uri: selectedImageUri }} style={styles.mealThumbnail} resizeMode="cover" /> : null}
+          </AuroraSurface>
+
+          {/* Segmented Macro Ratio Bar */}
+          {(() => {
+            const totalMacro = Math.max(1, Number(scannedResult.carbs_g || 0) + Number(scannedResult.fat_g || 0) + Number(scannedResult.protein_g || 0));
+            return (
+              <View style={styles.segmentedMacroBar}>
+                <View style={[styles.segmentedSlice, { flex: Math.max(0.1, Number(scannedResult.carbs_g || 0) / totalMacro), backgroundColor: Colors.carbs }]} />
+                <View style={[styles.segmentedSlice, { flex: Math.max(0.1, Number(scannedResult.fat_g || 0) / totalMacro), backgroundColor: Colors.fats }]} />
+                <View style={[styles.segmentedSlice, { flex: Math.max(0.1, Number(scannedResult.protein_g || 0) / totalMacro), backgroundColor: Colors.proteins }]} />
+              </View>
+            );
+          })()}
+
+          <View style={styles.macroGrid}>
+            <View style={[styles.macroBox, styles.proteinPill]}><Text style={styles.macroLabel}>PROTEIN</Text><Text style={styles.macroValue}>{scannedResult.protein_g}g</Text></View>
+            <View style={[styles.macroBox, styles.carbsPill]}><Text style={styles.macroLabel}>CARBS</Text><Text style={styles.macroValue}>{scannedResult.carbs_g}g</Text></View>
+            <View style={[styles.macroBox, styles.fatPill]}><Text style={[styles.macroLabel, styles.fatLabel]}>FATS</Text><Text style={[styles.macroValue, styles.fatValue]}>{scannedResult.fat_g}g</Text></View>
+          </View>
+
+          <Text style={styles.ingredientsTitle}>ON THE PLATE</Text>
+          {scannedResult.ingredients?.length ? scannedResult.ingredients.map((item, idx) => (
+            <View key={`${item.name}-${idx}`} style={styles.ingredientRow}>
+              <View style={styles.ingredientCopy}><Text style={styles.ingredientName}>{item.name}</Text><Text style={styles.ingredientMeta}>{item.weight_g} g</Text></View>
+              <Text style={styles.ingredientCalories}>{item.calories}<Text style={styles.calorieUnit}> kcal</Text></Text>
+            </View>
+          )) : <Text style={styles.dishSub}>Ingredient breakdown is unavailable for this estimate.</Text>}
 
           <View style={styles.nutrientRows}>
             <View style={styles.nutrientRow}><Text style={styles.ingredientName}>Fiber</Text><Text style={styles.ingredientMeta}>{scannedResult.fiber_g} g</Text></View>
@@ -345,54 +401,7 @@ export default function FoodScannerScreen({ navigation }: any) {
           </View>
           {!!scannedResult.health_tips && <Text style={styles.healthTip}>{scannedResult.health_tips}</Text>}
 
-          {/* Calorie & Portion Adjuster */}
-          <View style={styles.caloriesBanner}>
-            <View>
-              <Text style={styles.calorieBigNumber}>{scannedResult.calories}</Text>
-              <Text style={styles.calorieLabel}>ESTIMATED KCAL</Text>
-            </View>
-
-            <View style={styles.portionControlRow}>
-              <TouchableOpacity style={styles.portionBtn} onPress={() => handleAdjustPortion(-50)}>
-                <Minus size={14} color={Colors.textPrimary} />
-              </TouchableOpacity>
-              <Text style={styles.portionText}>{portionGrams}g</Text>
-              <TouchableOpacity style={styles.portionBtn} onPress={() => handleAdjustPortion(50)}>
-                <Plus size={14} color={Colors.textPrimary} />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Macro Nutrition Split (Protein, Carbs, Fat) */}
-          <View style={styles.macroGrid}>
-            <View style={styles.macroBox}>
-              <Text style={styles.macroValue}>{scannedResult.protein_g}g</Text>
-              <Text style={styles.macroLabel}>Protein</Text>
-            </View>
-            <View style={styles.macroDivider} />
-            <View style={styles.macroBox}>
-              <Text style={styles.macroValue}>{scannedResult.carbs_g}g</Text>
-              <Text style={styles.macroLabel}>Carbs</Text>
-            </View>
-            <View style={styles.macroDivider} />
-            <View style={styles.macroBox}>
-              <Text style={styles.macroValue}>{scannedResult.fat_g}g</Text>
-              <Text style={styles.macroLabel}>Fats</Text>
-            </View>
-          </View>
-
-          {/* Detected Ingredients */}
-          <Text style={styles.ingredientsTitle}>Detected Ingredients</Text>
-          {scannedResult.ingredients?.map((item, idx) => (
-            <View key={idx} style={styles.ingredientRow}>
-              <Text style={styles.ingredientName}>{item.name}</Text>
-              <Text style={styles.ingredientMeta}>
-                {item.weight_g}g • {item.calories} kcal
-              </Text>
-            </View>
-          ))}
-
-          {/* Save to Food Diary Button */}
+          {/* Save to Food Diary & Share Card Buttons */}
           <TouchableOpacity
             style={[styles.saveDiaryBtn, isSaved && styles.savedDiaryBtn]}
             onPress={handleSaveToDiary}
@@ -409,6 +418,24 @@ export default function FoodScannerScreen({ navigation }: any) {
                 <Text style={styles.saveDiaryBtnText}>Save to {selectedCategory} Diary</Text>
               </>
             )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.saveDiaryBtn, { backgroundColor: Colors.surfaceMuted, borderWidth: 1, borderColor: Colors.border, marginTop: 8 }]}
+            onPress={() => setShareMealData({
+              mealType: selectedCategory,
+              dishName: scannedResult.dish_name,
+              calories: scannedResult.calories,
+              proteinG: scannedResult.protein_g,
+              carbsG: scannedResult.carbs_g,
+              fatG: scannedResult.fat_g,
+              date: new Date(),
+              imageUri: selectedImageUri || undefined,
+              items: scannedResult.ingredients,
+            })}
+            activeOpacity={0.8}
+          >
+            <Share2 size={18} color={Colors.textPrimary} />
+            <Text style={[styles.saveDiaryBtnText, { color: Colors.textPrimary }]}>Share AVFIT Meal Card</Text>
           </TouchableOpacity>
         </View>}
 
@@ -499,43 +526,71 @@ export default function FoodScannerScreen({ navigation }: any) {
               {mealIngredients(selectedMeal?.ingredients).length > 0 && <>
                 <Text style={[styles.ingredientsTitle, { marginTop: 12 }]}>Ingredients</Text>
                 {mealIngredients(selectedMeal?.ingredients).map((item: any, index: number) => <View key={`${item.name || 'ingredient'}-${index}`} style={styles.ingredientRow}>
-                  <Text style={styles.ingredientName}>{item.name || 'Ingredient'}</Text>
+                  <Text style={[styles.ingredientName, { flex: 1, marginRight: 8 }]} numberOfLines={1}>{item.name || 'Ingredient'}</Text>
                   <Text style={styles.ingredientMeta}>{Number(item.weight_g || 0)} g · {Number(item.calories || 0)} kcal</Text>
                 </View>)}
               </>}
             </ScrollView>
+            {!!selectedMeal && (
+              <TouchableOpacity
+                style={[styles.saveDiaryBtn, { marginTop: 12 }]}
+                onPress={() => {
+                  const m = selectedMeal;
+                  setSelectedMeal(null);
+                  setShareMealData({
+                    mealType: String(m.meal_type || 'Meal'),
+                    dishName: String(m.dish_name || 'Logged Meal'),
+                    calories: Number(m.calories || 0),
+                    proteinG: Number(m.protein_g || 0),
+                    carbsG: Number(m.carbs_g || 0),
+                    fatG: Number(m.fat_g || 0),
+                    date: m.logged_at || new Date(),
+                    items: mealIngredients(m.ingredients) as any,
+                  });
+                }}
+                activeOpacity={0.85}
+              >
+                <Share2 size={18} color="#FFFFFF" />
+                <Text style={styles.saveDiaryBtnText}>Share AVFIT Meal Card</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       </Modal>
+      <MealShareCardModal
+        visible={!!shareMealData}
+        meal={shareMealData}
+        onClose={() => setShareMealData(null)}
+      />
     </View>
   );
 }
 
 const createStyles = () => ({
-  diaryCard: { backgroundColor: '#0D1824', borderRadius: 20, padding: 16, marginTop: 14, borderWidth: 1, borderColor: Colors.borderSubtle },
+  diaryCard: { backgroundColor: Colors.surface, borderRadius: DesignTokens.radius.card, padding: DesignTokens.spacing.md, marginTop: DesignTokens.spacing.sm, borderWidth: 1, borderColor: Colors.borderSubtle },
   signInButton: { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: Colors.primary },
   signInButtonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
   diarySubTitle: { color: Colors.textSecondary, fontSize: 13, marginTop: 2 },
   diaryMealRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.borderSubtle },
   diaryMealMain: { flex: 1, minWidth: 0 },
   diaryMealMeta: { color: Colors.textSecondary, fontSize: 12, marginTop: 3 },
-  mealModalOverlay: { flex: 1, backgroundColor: 'rgba(18, 26, 21, 0.45)', justifyContent: 'flex-end' },
-  mealModalCard: { maxHeight: '82%', backgroundColor: Colors.background, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20 },
+  mealModalOverlay: { flex: 1, backgroundColor: 'rgba(20, 13, 10, 0.55)', justifyContent: 'flex-end' },
+  mealModalCard: { maxHeight: '88%', backgroundColor: Colors.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20 },
   mealModalHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   mealModalTitle: { fontSize: 21, lineHeight: 27, fontWeight: '900', color: Colors.textPrimary },
-  mealModalClose: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#0D1824', alignItems: 'center', justifyContent: 'center', marginLeft: 12 },
-  mealCaloriesCard: { backgroundColor: '#103B35', borderRadius: 18, padding: 18, alignItems: 'center', marginBottom: 14 },
-  mealCaloriesValue: { fontSize: 36, fontWeight: '900', color: Colors.primary },
-  mealCaloriesLabel: { color: Colors.primary, fontSize: 12, fontWeight: '900', letterSpacing: 1 },
+  mealModalClose: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.surfaceWarm, alignItems: 'center', justifyContent: 'center', marginLeft: 12 },
+  mealCaloriesCard: { backgroundColor: Colors.primarySoft, borderRadius: 20, padding: 18, alignItems: 'center', marginBottom: 14 },
+  mealCaloriesValue: { fontSize: 42, fontWeight: '900', color: Colors.primary },
+  mealCaloriesLabel: { color: Colors.textSecondary, fontSize: 12, fontWeight: '900', letterSpacing: 1 },
   mealPortionText: { color: Colors.textSecondary, fontSize: 13, marginTop: 6 },
-  mealMacroGrid: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#0D1824', borderRadius: 16, paddingVertical: 12, marginBottom: 12 },
-  mealMacroCell: { width: '50%', alignItems: 'center', paddingVertical: 10 },
+  mealMacroGrid: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 14 },
+  mealMacroCell: { alignItems: 'center', backgroundColor: Colors.surfaceWarm, borderRadius: 14, padding: 10, minWidth: '23%' },
   mealMacroValue: { color: Colors.textPrimary, fontSize: 18, fontWeight: '800' },
   mealMacroLabel: { color: Colors.textSecondary, fontSize: 13, marginTop: 3 },
-  mealDetailRows: { backgroundColor: '#0D1824', borderRadius: 14, paddingHorizontal: 12 },
-  nutrientRows: { marginTop: 4, marginBottom: 10 },
-  nutrientRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.borderSubtle },
-  healthTip: { color: '#A4B8C1', fontSize: 12, lineHeight: 18, backgroundColor: '#103B35', padding: 11, borderRadius: 12, marginVertical: 8 },
+  mealDetailRows: { backgroundColor: Colors.surfaceWarm, borderRadius: 14, paddingHorizontal: 12 },
+  nutrientRows: { marginTop: 12, marginBottom: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.borderSubtle },
+  nutrientRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.borderSubtle },
+  healthTip: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19, backgroundColor: Colors.accentSoft, padding: 12, borderRadius: 14, marginVertical: 8 },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -544,19 +599,20 @@ const createStyles = () => ({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingHorizontal: DesignTokens.content.horizontal,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
   screenTitle: {
-    fontSize: 24,
-    fontWeight: '900',
+    fontSize: 27,
+    fontWeight: '800',
     color: Colors.textPrimary,
     letterSpacing: -0.3,
   },
   aiBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#103B35',
+    backgroundColor: Colors.primarySoft,
     paddingVertical: 5,
     paddingHorizontal: 10,
     borderRadius: 14,
@@ -568,9 +624,9 @@ const createStyles = () => ({
     color: Colors.primary,
   },
   scrollContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: DesignTokens.content.horizontal,
   },
-  categoryDropdown: { minHeight: 58, marginVertical: 12, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 16, borderWidth: 1, borderColor: '#203846', backgroundColor: '#0D1824' },
+  categoryDropdown: { minHeight: 58, marginVertical: 12, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 17, borderWidth: 1, borderColor: Colors.borderSubtle, backgroundColor: Colors.surface },
   categoryHint: { color: Colors.textMuted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
   categoryDropdownValue: { color: Colors.textPrimary, fontSize: 15, fontWeight: '800', marginTop: 3 },
   categoryModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.62)', justifyContent: 'center', padding: 24 },
@@ -583,8 +639,8 @@ const createStyles = () => ({
   categoryOptionTextActive: { color: Colors.primary, fontWeight: '900' },
   cameraBox: {
     height: 250,
-    backgroundColor: '#0D1824',
-    borderRadius: 26,
+    backgroundColor: Colors.surfaceWarm,
+    borderRadius: DesignTokens.radius.card,
     overflow: 'hidden',
     position: 'relative',
     justifyContent: 'center',
@@ -594,7 +650,7 @@ const createStyles = () => ({
   previewImage: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#0D1824',
+    backgroundColor: Colors.primarySoft,
   },
   viewfinderCenter: {
     alignItems: 'center',
@@ -603,14 +659,14 @@ const createStyles = () => ({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#0D1824',
+    backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
   },
   cameraPrompt: {
     fontSize: 15,
-    color: '#E0E7E3',
+    color: Colors.textSecondary,
     fontWeight: '700',
   },
   scanningOverlay: {
@@ -630,20 +686,30 @@ const createStyles = () => ({
     gap: 10,
     marginBottom: 16,
   },
+  reticleCorner: {
+    position: 'absolute',
+    width: 22,
+    height: 22,
+    borderColor: 'rgba(255,255,255,0.75)',
+  },
+  reticleTL: { top: 18, left: 18, borderTopWidth: 2.5, borderLeftWidth: 2.5, borderTopLeftRadius: 8 },
+  reticleTR: { top: 18, right: 18, borderTopWidth: 2.5, borderRightWidth: 2.5, borderTopRightRadius: 8 },
+  reticleBL: { bottom: 18, left: 18, borderBottomWidth: 2.5, borderLeftWidth: 2.5, borderBottomLeftRadius: 8 },
+  reticleBR: { bottom: 18, right: 18, borderBottomWidth: 2.5, borderRightWidth: 2.5, borderBottomRightRadius: 8 },
   captureBtn: {
     flex: 1.2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.primary,
-    minHeight: 54,
+    backgroundColor: Colors.navbarActiveBadge,
+    minHeight: 52,
     paddingVertical: 14,
-    borderRadius: 17,
+    borderRadius: 999,
     gap: 6,
   },
   captureBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
+    color: Colors.onWhitePill,
+    fontSize: 14.5,
     fontWeight: '800',
   },
   galleryBtn: {
@@ -651,12 +717,12 @@ const createStyles = () => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0D1824',
-    minHeight: 54,
+    backgroundColor: Colors.surface,
+    minHeight: 52,
     paddingVertical: 14,
-    borderRadius: 17,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#203846',
+    borderColor: Colors.borderSubtle,
     gap: 6,
   },
   galleryBtnText: {
@@ -665,11 +731,11 @@ const createStyles = () => ({
     fontWeight: '800',
   },
   resultCard: {
-    backgroundColor: '#0D1824',
-    borderRadius: 20,
+    backgroundColor: Colors.surface,
+    borderRadius: DesignTokens.radius.card,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#203846',
+    borderColor: Colors.borderSubtle,
   },
   dishHeader: {
     flexDirection: 'row',
@@ -690,7 +756,7 @@ const createStyles = () => ({
   confidencePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#103B35',
+    backgroundColor: Colors.primarySoft,
     paddingVertical: 4,
     paddingHorizontal: 8,
     borderRadius: 12,
@@ -700,97 +766,124 @@ const createStyles = () => ({
   confidenceText: {
     fontSize: 10.5,
     fontWeight: '800',
-    color: '#2DF461',
+    color: Colors.primary,
   },
   caloriesBanner: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#050B16',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 14,
+    padding: 18,
+    marginBottom: 12,
+    minHeight: 118,
+    gap: 10,
   },
-  calorieBigNumber: {
-    fontSize: 34,
-    fontWeight: '900',
-    color: Colors.primary,
-  },
-  calorieLabel: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: Colors.textSecondary,
-    letterSpacing: 0.5,
-  },
-  portionControlRow: {
+  segmentedMacroBar: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    height: 7,
+    borderRadius: 4,
+    overflow: 'hidden',
+    gap: 3,
+    marginBottom: 12,
+  },
+  segmentedSlice: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  calorieHeroCopy: { flex: 1, minWidth: 0 },
+  portionControlRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  mealThumbnail: { width: 84, height: 96, borderRadius: 16, borderWidth: 3, borderColor: '#FFFFFF', flexShrink: 0 },
+  ingredientCopy: { flex: 1, gap: 3 },
+  ingredientCalories: { fontSize: 18, color: Colors.textPrimary, fontWeight: '900' },
+  calorieUnit: { fontSize: 10, fontWeight: '700', color: Colors.textSecondary },
+  proteinPill: { backgroundColor: Colors.accentSoft, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 8 },
+  carbsPill: { backgroundColor: Colors.primarySoft, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 8 },
+  fatPill: { backgroundColor: Colors.accentYellow, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 8 },
+  portionText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.onAurora,
+    minWidth: 42,
+    textAlign: 'center',
   },
   portionBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#0D1824',
+    backgroundColor: 'rgba(124, 98, 184, 0.24)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#203846',
   },
-  portionText: {
-    fontSize: 14,
+  calorieBigNumber: {
+    fontSize: 48,
+    lineHeight: 52,
     fontWeight: '800',
-    color: Colors.textPrimary,
-    minWidth: 46,
-    textAlign: 'center',
+    color: Colors.onAurora,
+    letterSpacing: -2,
+  },
+  calorieLabel: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: Colors.textSecondary,
+    letterSpacing: 1.4,
   },
   macroGrid: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#12202B',
-    borderRadius: 14,
-    paddingVertical: 12,
-    marginBottom: 16,
+    justifyContent: 'space-between',
+    gap: 7,
+    marginBottom: 18,
   },
   macroBox: {
     flex: 1,
+    minHeight: 42,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
   },
   macroValue: {
-    fontSize: 19,
+    fontSize: 12,
     fontWeight: '900',
     color: Colors.textPrimary,
   },
   macroLabel: {
-    fontSize: 13,
+    fontSize: 9,
     color: Colors.textSecondary,
-    fontWeight: '600',
-    marginTop: 2,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
-  macroDivider: {
-    width: 1,
-    height: 22,
-    backgroundColor: '#1A2B36',
+  fatValue: {
+    color: '#2D211D',
+  },
+  fatLabel: {
+    color: '#5E4E45',
   },
   ingredientsTitle: {
     fontSize: 13,
-    fontWeight: '800',
-    color: Colors.textPrimary,
+    fontWeight: '900',
+    color: Colors.textSecondary,
     marginBottom: 8,
+    letterSpacing: 1.1,
   },
   ingredientRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 5,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1A2B36',
+    minHeight: 54,
+    paddingHorizontal: 12,
+    marginBottom: 7,
+    backgroundColor: Colors.surfaceWarm,
+    borderRadius: 15,
   },
   ingredientName: {
-    fontSize: 12.5,
+    fontSize: 13,
     color: Colors.textPrimary,
+    fontWeight: '700',
   },
   ingredientMeta: {
-    fontSize: 12,
+    fontSize: 11,
     color: Colors.textSecondary,
     fontWeight: '600',
   },
@@ -798,18 +891,18 @@ const createStyles = () => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.accentOrange,
-    paddingVertical: 14,
-    borderRadius: 16,
+    backgroundColor: Colors.primary,
+    paddingVertical: 15,
+    borderRadius: 999,
     gap: 8,
     marginTop: 18,
   },
   savedDiaryBtn: {
-    backgroundColor: '#2DF461',
+    backgroundColor: Colors.accent,
   },
   saveDiaryBtnText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '800',
   },
 });

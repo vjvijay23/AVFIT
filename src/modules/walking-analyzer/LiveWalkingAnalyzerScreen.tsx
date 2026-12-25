@@ -1,4 +1,5 @@
 import { useTheme, useThemeStyles } from '../../theme/ThemeContext';
+import { Colors } from '../../theme/colors';
 import React, { useState } from 'react';
 import {
   View,
@@ -27,7 +28,7 @@ import { LiveWalkingMap } from './components/LiveWalkingMap';
 import { LiveWalkingHUD } from './components/LiveWalkingHUD';
 import { WalkingSummary } from './types';
 
-const STRAVA_ORANGE = '#2DF461';
+const AVFIT_GREEN = '#20A36D';
 
 interface LiveWalkingAnalyzerScreenProps {
   navigation?: any;
@@ -77,8 +78,10 @@ export const LiveWalkingAnalyzerScreen: React.FC<LiveWalkingAnalyzerScreenProps>
           style={styles.backButton}
           onPress={() => navigation?.goBack?.()}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Go back from walking analyzer"
         >
-          <ArrowLeft size={20} color="#1E293B" />
+          <ArrowLeft size={20} color={Colors.textPrimary} />
         </TouchableOpacity>
 
         <View style={styles.headerTitleBox}>
@@ -91,8 +94,10 @@ export const LiveWalkingAnalyzerScreen: React.FC<LiveWalkingAnalyzerScreenProps>
           style={styles.batteryPill}
           onPress={openBatterySettings}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Open battery optimization settings"
         >
-          <BatteryCharging size={16} color={STRAVA_ORANGE} />
+          <BatteryCharging size={16} color={AVFIT_GREEN} />
         </TouchableOpacity>
       </View>
 
@@ -161,7 +166,7 @@ export const LiveWalkingAnalyzerScreen: React.FC<LiveWalkingAnalyzerScreenProps>
             <View style={styles.summaryDragIndicator} />
 
             <View style={styles.summaryHeader}>
-              <CheckCircle size={32} color="#00D7C2" />
+              <CheckCircle size={32} color="#087F55" />
               <Text style={styles.summaryTitle}>Walk Completed!</Text>
               <Text style={styles.summarySubtitle}>
                 {lastSummary?.sessionTitle || 'Morning Walk'}
@@ -215,7 +220,7 @@ export const LiveWalkingAnalyzerScreen: React.FC<LiveWalkingAnalyzerScreenProps>
 
               {/* Waypoint Fidelity Badge */}
               <View style={styles.fidelityCard}>
-                <Award size={18} color={STRAVA_ORANGE} />
+                <Award size={18} color={AVFIT_GREEN} />
                 <Text style={styles.fidelityText}>
                   Recorded {lastSummary?.routeCoordinates.length || 0} filtered GPS points with
                   unthrottled foreground service accuracy.
@@ -227,6 +232,8 @@ export const LiveWalkingAnalyzerScreen: React.FC<LiveWalkingAnalyzerScreenProps>
               style={styles.summaryDoneButton}
               onPress={handleDismissSummary}
               activeOpacity={0.88}
+              accessibilityRole="button"
+              accessibilityLabel="Save activity and return"
             >
               <Text style={styles.summaryDoneButtonText}>SAVE & RETURN</Text>
             </TouchableOpacity>
@@ -255,7 +262,9 @@ const createStyles = () => ({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
@@ -266,7 +275,9 @@ const createStyles = () => ({
   },
   headerTitleBox: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
@@ -279,11 +290,11 @@ const createStyles = () => ({
   headerTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#F4F8FA',
+    color: Colors.textPrimary,
   },
   headerSubtitle: {
     fontSize: 10,
-    color: STRAVA_ORANGE,
+    color: AVFIT_GREEN,
     fontWeight: '700',
     letterSpacing: 0.5,
   },
@@ -291,7 +302,9 @@ const createStyles = () => ({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
@@ -428,7 +441,7 @@ const createStyles = () => ({
   summaryPrimaryUnit: {
     fontSize: 12,
     fontWeight: '800',
-    color: STRAVA_ORANGE,
+    color: AVFIT_GREEN,
     letterSpacing: 1.5,
     marginTop: 2,
   },
@@ -476,12 +489,12 @@ const createStyles = () => ({
     fontWeight: '600',
   },
   summaryDoneButton: {
-    backgroundColor: STRAVA_ORANGE,
+    backgroundColor: AVFIT_GREEN,
     height: 54,
     borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: STRAVA_ORANGE,
+    shadowColor: AVFIT_GREEN,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,

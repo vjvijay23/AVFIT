@@ -130,7 +130,7 @@ class WalkingForegroundServiceManager {
         name: 'ic_launcher',
         type: 'mipmap',
       },
-      color: options?.notificationColor || '#2DF461', // Strava Orange
+      color: options?.notificationColor || '#087F55', // AVFIT evergreen
       linkingURI: 'com.avfit.app://walking',
       // The manifest declares a location FGS. Android 14+ also requires the
       // matching runtime type when calling startForeground(); omitting this
@@ -319,6 +319,10 @@ class WalkingForegroundServiceManager {
 
     this.status = 'paused';
     this.pauseStartTimestamp = Date.now();
+    // A later fix must establish a new segment anchor, not measure movement
+    // accumulated while tracking was paused.
+    this.lastValidPoint = null;
+    this.paceBuffer = [];
 
     try {
       await BackgroundService.updateNotification({

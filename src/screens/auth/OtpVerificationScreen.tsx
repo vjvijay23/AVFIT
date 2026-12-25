@@ -199,6 +199,8 @@ export default function OtpVerificationScreen({
               }}
               style={styles.editButton}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Edit phone number"
             >
               <Edit2 size={14} color={Colors.primary} />
               <Text style={styles.editText}>Edit</Text>
@@ -250,6 +252,8 @@ export default function OtpVerificationScreen({
                 onPress={handleResend}
                 disabled={isLoading}
                 activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Resend verification code"
               >
                 <RotateCcw size={15} color={Colors.primary} />
                 <Text style={styles.resendActiveText}>Resend OTP Code</Text>
@@ -270,6 +274,8 @@ export default function OtpVerificationScreen({
             onPress={() => verifyCode()}
             disabled={isLoading}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Verify code and continue"
           >
             {isLoading ? (
               <ActivityIndicator color="#FFFFFF" />

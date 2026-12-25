@@ -503,6 +503,8 @@ export default function RecordActivityScreen({ route, navigation }: any) {
               style={styles.startBtn}
               onPress={handleStart}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`Start ${selectedSport} activity`}
             >
               <Play size={20} color="#FFFFFF" fill="#FFFFFF" />
               <Text style={styles.startBtnText}>

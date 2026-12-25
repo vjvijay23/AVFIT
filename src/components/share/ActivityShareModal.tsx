@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Modal, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
-import Share from 'react-native-share';
+import Share, { Social } from 'react-native-share';
 import ViewShot from 'react-native-view-shot';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Check, ChevronLeft, ImagePlus, RotateCcw, Share2 } from 'lucide-react-native';
@@ -41,12 +41,36 @@ export default function ActivityShareModal({
   const cardHeight = cardWidth * 16 / 9;
   const routePath = createRoutePath(routePoints, 284, 108);
 
-  const shareImage = async () => {
+  const shareImage = async (target: 'system' | 'instagram' | 'snapchat' = 'system') => {
     try {
       setSharing(true);
       const imageUri = await viewShot.current?.capture?.();
       if (!imageUri) throw new Error('The share card could not be created. Try again.');
       const url = imageUri.startsWith('file://') ? imageUri : `file://${imageUri}`;
+      if (target === 'instagram') {
+        try {
+          await Share.shareSingle({
+            social: Social.InstagramStories,
+            backgroundImage: url,
+            appId: 'com.avfit.app',
+          } as any);
+          return;
+        } catch {
+          // Fallback to system share sheet if Instagram isn't installed.
+        }
+      } else if (target === 'snapchat') {
+        try {
+          await Share.shareSingle({
+            social: Social.Snapchat,
+            url,
+            type: 'image/png',
+            message: caption,
+          } as any);
+          return;
+        } catch {
+          // Fallback to system share sheet if Snapchat isn't installed.
+        }
+      }
       await Share.open({
         url,
         type: 'image/png',
@@ -123,14 +147,14 @@ export default function ActivityShareModal({
                     <Svg width="100%" height={82} viewBox="0 0 284 108" preserveAspectRatio="xMidYMid meet">
                       <Path d="M0 29H284M0 78H284M45 0V108M168 0V108" stroke="#2C414B" strokeWidth={2} />
                       <Path d="M0 53H284M111 0V108M238 0V108" stroke="#1A303A" strokeWidth={1} />
-                      <Path d={routePath} fill="none" stroke="#071018" strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
-                      <Path d={routePath} fill="none" stroke="#FF7043" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+                      <Path d={routePath} fill="none" stroke="#07140F" strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
+                        <Path d={routePath} fill="none" stroke="#22A06B" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
                       {routePoints.length > 0 ? (() => {
                         const points = normalizeRoute(routePoints, 284, 108);
                         if (!points.length) return null;
                         const start = points[0];
                         const end = points[points.length - 1];
-                        return <><Circle cx={start.x} cy={start.y} r={6} fill="#39D98A" stroke="#071018" strokeWidth={3} /><Circle cx={end.x} cy={end.y} r={6} fill="#FFFFFF" stroke="#FF7043" strokeWidth={3} /></>;
+                        return <><Circle cx={start.x} cy={start.y} r={6} fill="#58C58B" stroke="#07140F" strokeWidth={3} /><Circle cx={end.x} cy={end.y} r={6} fill="#FFFFFF" stroke="#22A06B" strokeWidth={3} /></>;
                       })() : null}
                     </Svg>
                   </View>
@@ -150,7 +174,7 @@ export default function ActivityShareModal({
                     <Text style={styles.highlightsTitle}>SESSION HIGHLIGHTS</Text>
                     {highlights.slice(0, 4).map((item, index) => (
                       <View key={`${item}-${index}`} style={styles.highlightRow}>
-                        <Check size={13} color="#00D7C2" />
+                        <Check size={13} color="#58C58B" />
                         <Text numberOfLines={1} style={styles.highlightText}>{item}</Text>
                       </View>
                     ))}
@@ -174,10 +198,18 @@ export default function ActivityShareModal({
                 </TouchableOpacity>
               ) : null}
             </View>
-            <Text style={styles.shareHint}>Choose Instagram, WhatsApp, Snapchat, or another installed app from the share menu.</Text>
-            <TouchableOpacity onPress={() => void shareImage()} disabled={sharing} style={styles.shareButton} accessibilityRole="button">
-              {sharing ? <ActivityIndicator color="#FFFFFF" /> : <><Share2 size={18} color="#FFFFFF" /><Text style={styles.shareButtonText}>Share image</Text></>}
-            </TouchableOpacity>
+            <Text style={styles.shareHint}>Share directly to Instagram Stories, Snapchat, WhatsApp, or any app.</Text>
+            <View style={{ flexDirection: 'row', gap: 8, alignSelf: 'stretch', marginTop: 12 }}>
+              <TouchableOpacity onPress={() => void shareImage('instagram')} disabled={sharing} style={[styles.shareButton, { flex: 1, marginTop: 0, backgroundColor: '#252131', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' }]} accessibilityRole="button">
+                <Text style={styles.shareButtonText}>Instagram</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => void shareImage('snapchat')} disabled={sharing} style={[styles.shareButton, { flex: 1, marginTop: 0, backgroundColor: '#252131', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' }]} accessibilityRole="button">
+                <Text style={styles.shareButtonText}>Snapchat</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => void shareImage('system')} disabled={sharing} style={[styles.shareButton, { flex: 1.2, marginTop: 0 }]} accessibilityRole="button">
+                {sharing ? <ActivityIndicator color="#FFFFFF" /> : <><Share2 size={17} color="#FFFFFF" /><Text style={styles.shareButtonText}>Share</Text></>}
+              </TouchableOpacity>
+            </View>
           </ScrollView>
         </View>
       </View>
@@ -194,35 +226,35 @@ const styles = {
   heading: { color: Colors.textPrimary, fontSize: 16, fontWeight: '900' as const },
   subheading: { color: Colors.textSecondary, fontSize: 11, marginTop: 2 },
   previewArea: { alignItems: 'center' as const, paddingTop: 12, paddingBottom: 18, paddingHorizontal: 16 },
-  storyCard: { flex: 1, backgroundColor: '#050B16', borderRadius: 22, paddingHorizontal: '8%' as any, paddingVertical: '7%' as any, overflow: 'hidden' as const, justifyContent: 'flex-start' as const },
+  storyCard: { flex: 1, backgroundColor: '#07140F', borderRadius: 22, paddingHorizontal: '8%' as any, paddingVertical: '7%' as any, overflow: 'hidden' as const, justifyContent: 'flex-start' as const },
   backgroundImage: { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0, width: '100%' as any, height: '100%' as any },
   // Keep the selected photo visible while the opaque content panels preserve contrast.
   backgroundScrim: { ...({ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(2, 10, 18, 0.56)' } as const) },
   accentLine: { position: 'absolute' as const, top: 0, left: 0, right: 0, height: 5, flexDirection: 'row' as const },
-  accentTeal: { flex: 1, backgroundColor: '#00D7C2' },
-  accentGreen: { flex: 1, backgroundColor: '#2DF461' },
+  accentTeal: { flex: 1, backgroundColor: '#22A06B' },
+  accentGreen: { flex: 1, backgroundColor: '#58C58B' },
   brandRow: { flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: '8%' as any },
-  logo: { width: 46, height: 46, borderRadius: 12, backgroundColor: '#0D1824', marginRight: 10 },
-  brandName: { color: '#F4F8FA', fontSize: 18, fontWeight: '900' as const, letterSpacing: 1 },
-  brandTagline: { color: '#8AA0AA', fontSize: 6, fontWeight: '800' as const, letterSpacing: 0.6, marginTop: 2 },
-  activityPill: { alignSelf: 'flex-start' as const, backgroundColor: '#103B35', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6, marginBottom: '4%' as any },
-  activityPillText: { color: '#2DF461', fontSize: 8, fontWeight: '900' as const, letterSpacing: 1.3 },
-  cardTitle: { color: '#F4F8FA', fontSize: 23, fontWeight: '900' as const, lineHeight: 28 },
-  cardSubtitle: { color: '#AFC0C9', fontSize: 10, marginTop: 5, lineHeight: 15 },
-  routeMap: { marginTop: '5%' as any, borderRadius: 13, overflow: 'hidden' as const, paddingHorizontal: 8, paddingTop: 7, paddingBottom: 2, backgroundColor: '#0C1A23', borderWidth: 1, borderColor: '#203846' },
+  logo: { width: 46, height: 46, borderRadius: 12, backgroundColor: '#102319', marginRight: 10 },
+  brandName: { color: '#F2F8F3', fontSize: 18, fontWeight: '900' as const, letterSpacing: 1 },
+  brandTagline: { color: '#91AA98', fontSize: 6, fontWeight: '800' as const, letterSpacing: 0.6, marginTop: 2 },
+  activityPill: { alignSelf: 'flex-start' as const, backgroundColor: '#163B29', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6, marginBottom: '4%' as any },
+  activityPillText: { color: '#58C58B', fontSize: 8, fontWeight: '900' as const, letterSpacing: 1.3 },
+  cardTitle: { color: '#F2F8F3', fontSize: 23, fontWeight: '900' as const, lineHeight: 28 },
+  cardSubtitle: { color: '#BDD0C1', fontSize: 10, marginTop: 5, lineHeight: 15 },
+  routeMap: { marginTop: '5%' as any, borderRadius: 13, overflow: 'hidden' as const, paddingHorizontal: 8, paddingTop: 7, paddingBottom: 2, backgroundColor: '#0C1D15', borderWidth: 1, borderColor: '#294735' },
   routeMapHeader: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingHorizontal: 3, marginBottom: 2 },
-  routeMapLabel: { color: '#8AA0AA', fontSize: 6, fontWeight: '900' as const, letterSpacing: 0.8 },
+  routeMapLabel: { color: '#91AA98', fontSize: 6, fontWeight: '900' as const, letterSpacing: 0.8 },
   statsGrid: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, justifyContent: 'space-between' as const, marginTop: '8%' as any, gap: 8 },
-  statBox: { width: '47%' as any, minHeight: 66, borderRadius: 13, backgroundColor: '#0D1824', borderWidth: 1, borderColor: '#203846', paddingHorizontal: 10, paddingVertical: 10, justifyContent: 'center' as const },
-  statValue: { color: '#F4F8FA', fontSize: 17, fontWeight: '900' as const },
-  statLabel: { color: '#8AA0AA', fontSize: 7, fontWeight: '800' as const, letterSpacing: 0.8, marginTop: 5 },
+  statBox: { width: '47%' as any, minHeight: 66, borderRadius: 13, backgroundColor: '#102319', borderWidth: 1, borderColor: '#294735', paddingHorizontal: 10, paddingVertical: 10, justifyContent: 'center' as const },
+  statValue: { color: '#F2F8F3', fontSize: 17, fontWeight: '900' as const },
+  statLabel: { color: '#91AA98', fontSize: 7, fontWeight: '800' as const, letterSpacing: 0.8, marginTop: 5 },
   highlights: { marginTop: '8%' as any },
-  highlightsTitle: { color: '#00D7C2', fontSize: 7, fontWeight: '900' as const, letterSpacing: 1, marginBottom: 7 },
+  highlightsTitle: { color: '#58C58B', fontSize: 7, fontWeight: '900' as const, letterSpacing: 1, marginBottom: 7 },
   highlightRow: { flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: 5 },
-  highlightText: { color: '#D5E0E4', fontSize: 8, fontWeight: '700' as const, marginLeft: 6, flex: 1 },
+  highlightText: { color: '#D8E8DC', fontSize: 8, fontWeight: '700' as const, marginLeft: 6, flex: 1 },
   cardFooter: { flex: 1, justifyContent: 'flex-end' as const, marginTop: 12 },
-  footerLine: { color: '#607984', fontSize: 7, fontWeight: '800' as const, letterSpacing: 1.2 },
-  footerBrand: { color: '#00D7C2', fontSize: 10, fontWeight: '900' as const, letterSpacing: 2, marginTop: 4 },
+  footerLine: { color: '#91AA98', fontSize: 7, fontWeight: '800' as const, letterSpacing: 1.2 },
+  footerBrand: { color: '#58C58B', fontSize: 10, fontWeight: '900' as const, letterSpacing: 2, marginTop: 4 },
   shareHint: { color: Colors.textSecondary, fontSize: 11, textAlign: 'center' as const, lineHeight: 16, marginTop: 11, maxWidth: 320 },
   backgroundActions: { flexDirection: 'row' as const, alignItems: 'center' as const, alignSelf: 'stretch' as const, justifyContent: 'center' as const, marginTop: 11, gap: 8 },
   backgroundButton: { minHeight: 40, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 7, paddingHorizontal: 15, borderRadius: 14, borderWidth: 1, borderColor: Colors.borderSubtle, backgroundColor: Colors.surface },

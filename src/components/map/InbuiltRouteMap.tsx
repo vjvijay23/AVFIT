@@ -176,13 +176,13 @@ export default function InbuiltRouteMap({
         <Svg width={mapWidth} height={mapHeight} style={StyleSheet.absoluteFillObject}>
           <Defs>
             <LinearGradient id="routeGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-              <Stop offset="0%" stopColor="#2DF461" />
-              <Stop offset="70%" stopColor="#2DF461" />
-              <Stop offset="100%" stopColor="#00D7C2" />
+              <Stop offset="0%" stopColor="#20A36D" />
+              <Stop offset="70%" stopColor="#20A36D" />
+              <Stop offset="100%" stopColor="#087F55" />
             </LinearGradient>
             <LinearGradient id="glowFilter" x1="0%" y1="0%" x2="100%" y2="0%">
-              <Stop offset="0%" stopColor="#2DF461" stopOpacity="0.4" />
-              <Stop offset="100%" stopColor="#00D7C2" stopOpacity="0.4" />
+              <Stop offset="0%" stopColor="#20A36D" stopOpacity="0.4" />
+              <Stop offset="100%" stopColor="#087F55" stopOpacity="0.4" />
             </LinearGradient>
           </Defs>
 
@@ -211,7 +211,7 @@ export default function InbuiltRouteMap({
           {/* Primary Route Outer Glow */}
           <Path
             d={pathString}
-            stroke="rgba(235, 113, 66, 0.28)"
+            stroke="rgba(8, 127, 85, 0.24)"
             strokeWidth={10}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -221,7 +221,7 @@ export default function InbuiltRouteMap({
           {/* Primary Athletic Route Line (Strava High-Visibility Orange) */}
           <Path
             d={pathString}
-            stroke="#2DF461"
+            stroke="#20A36D"
             strokeWidth={4.5}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -231,7 +231,7 @@ export default function InbuiltRouteMap({
           {/* Start Marker (Green Pin) */}
           {startPoint && (
             <G>
-              <Circle cx={startPoint.x} cy={startPoint.y} r={9} fill="#00D7C2" />
+              <Circle cx={startPoint.x} cy={startPoint.y} r={9} fill="#087F55" />
               <Circle cx={startPoint.x} cy={startPoint.y} r={5} fill="#FFFFFF" />
             </G>
           )}
@@ -257,15 +257,15 @@ export default function InbuiltRouteMap({
           {endPoint && (
             <G>
               <Circle cx={endPoint.x} cy={endPoint.y} r={11} fill="#F4F8FA" stroke="#FFFFFF" strokeWidth={2} />
-              <Circle cx={endPoint.x} cy={endPoint.y} r={6} fill="#2DF461" />
+              <Circle cx={endPoint.x} cy={endPoint.y} r={6} fill="#20A36D" />
             </G>
           )}
 
           {/* Live User Position Puck (When Tracking) */}
           {isLiveTracking && endPoint && (
             <G>
-              <Circle cx={endPoint.x} cy={endPoint.y} r={18} fill="rgba(37, 99, 235, 0.25)" />
-              <Circle cx={endPoint.x} cy={endPoint.y} r={8} fill="#2563EB" stroke="#FFFFFF" strokeWidth={2.5} />
+              <Circle cx={endPoint.x} cy={endPoint.y} r={18} fill="rgba(8, 127, 85, 0.20)" />
+              <Circle cx={endPoint.x} cy={endPoint.y} r={8} fill="#087F55" stroke="#FFFFFF" strokeWidth={2.5} />
             </G>
           )}
         </Svg>

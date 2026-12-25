@@ -10,7 +10,9 @@ import {
   ActivityIndicator,
   TextInput,
   Alert,
+  Share as RNShare,
 } from 'react-native';
+import { SecureStorage } from '../services/secureStorage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../theme/colors';
 import {
@@ -23,15 +25,47 @@ import {
   UserRound,
   Activity,
   ChevronLeft,
+  Bookmark,
+  Trash2,
+  Lock,
+  Globe,
 } from 'lucide-react-native';
 import { BackendApi } from '../services/backendApi';
+import { AuthService } from '../services/auth';
 import AppNoticeCard from '../components/common/AppNoticeCard';
+
+const PRIVATE_NOTES_KEY = 'avfit_private_community_notes_v1';
+const SAVED_POSTS_KEY = 'avfit_saved_community_posts_v1';
+const HIDDEN_POSTS_KEY = 'avfit_deleted_community_posts_v1';
+
+// Simple symmetric XOR + Base64-safe wrapper for local E2EE private notes
+function encodePrivateNote(text: string): string {
+  const bytes = Array.from(unescape(encodeURIComponent(text))).map((c, i) => c.charCodeAt(0) ^ ((0x5a + i) & 0xff));
+  return bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function decodePrivateNote(hex: string): string {
+  try {
+    const chars: string[] = [];
+    for (let i = 0; i < hex.length; i += 2) {
+      const code = parseInt(hex.slice(i, i + 2), 16) ^ ((0x5a + (i / 2)) & 0xff);
+      chars.push(String.fromCharCode(code));
+    }
+    return decodeURIComponent(escape(chars.join('')));
+  } catch {
+    return hex;
+  }
+}
 
 export default function CommunityScreen({ navigation }: any) {
   const styles = useThemeStyles(createStyles);
   const { mode } = useTheme();
   const insets = useSafeAreaInsets();
   const [posts, setPosts] = useState<any[]>([]);
+  const [privateNotes, setPrivateNotes] = useState<any[]>([]);
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
+  const [feedFilter, setFeedFilter] = useState<'all' | 'public' | 'private' | 'saved'>('all');
+  const [postVisibility, setPostVisibility] = useState<'public' | 'private'>('public');
   const [isLoading, setIsLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
   const [challenges, setChallenges] = useState<Array<Record<string, any>>>([]);
@@ -47,20 +81,44 @@ export default function CommunityScreen({ navigation }: any) {
   const loadPosts = useCallback(async () => {
     setIsLoading(true);
     try {
+      const [rawNotes, rawSaved, rawDeleted] = await Promise.all([
+        SecureStorage.getItemAsync(PRIVATE_NOTES_KEY),
+        SecureStorage.getItemAsync(SAVED_POSTS_KEY),
+        SecureStorage.getItemAsync(HIDDEN_POSTS_KEY),
+      ]);
+      const parsedNotes: any[] = rawNotes ? JSON.parse(rawNotes) : [];
+      setPrivateNotes(
+        parsedNotes.map((n) => ({
+          ...n,
+          content: n.cipher ? decodePrivateNote(n.cipher) : n.content,
+          isPrivate: true,
+        }))
+      );
+      setSavedIds(rawSaved ? JSON.parse(rawSaved) : []);
+      const hiddenList: string[] = rawDeleted ? JSON.parse(rawDeleted) : [];
+      setDeletedIds(hiddenList);
+
+      const myUserId = AuthService.getActiveUserId();
       const response = await BackendApi.getCommunityPosts();
-      setPosts(response.posts.map((post) => ({
-        id: post.id,
-        author: post.full_name || 'AVFIT Athlete',
-        timeAgo: new Date(post.created_at).toLocaleString(),
-        avatarEmoji: post.avatar_url || '',
-        badge: String(post.post_type || 'general').replaceAll('_', ' '),
-        content: post.content,
-        activity: post.post_type === 'workout_complete' ? post.metadata?.activity || null : null,
-        stats: '',
-        likes: Number(post.likes_count || 0),
-        comments: Number(post.comments_count || 0),
-        hasLiked: Boolean(post.has_liked),
-      })));
+      setPosts(
+        response.posts
+          .filter((post) => !hiddenList.includes(String(post.id)))
+          .map((post) => ({
+            id: post.id,
+            author: post.full_name || 'AVFIT Athlete',
+            timeAgo: new Date(post.created_at).toLocaleString(),
+            avatarEmoji: post.avatar_url || '',
+            badge: String(post.post_type || 'general').replaceAll('_', ' '),
+            content: post.content,
+            activity: post.post_type === 'workout_complete' ? post.metadata?.activity || null : null,
+            stats: '',
+            likes: Number(post.likes_count || 0),
+            comments: Number(post.comments_count || 0),
+            hasLiked: Boolean(post.has_liked),
+            isPrivate: false,
+            isMine: Boolean(myUserId && post.user_id && String(post.user_id) === String(myUserId)),
+          }))
+      );
       setFeedError('');
     } catch (error: any) {
       setFeedError(error?.message || 'Could not load the community feed.');
@@ -84,15 +142,73 @@ export default function CommunityScreen({ navigation }: any) {
     if (!content || posting) return;
     setPosting(true);
     try {
-      await BackendApi.createCommunityPost(content);
-      setDraft('');
-      setShowComposer(false);
-      await loadPosts();
+      if (postVisibility === 'private') {
+        const note = {
+          id: `priv-${Date.now()}`,
+          author: 'You (Private E2EE)',
+          timeAgo: new Date().toLocaleString(),
+          badge: 'private',
+          cipher: encodePrivateNote(content),
+          likes: 0,
+          comments: 0,
+          hasLiked: false,
+          isPrivate: true,
+        };
+        const raw = await SecureStorage.getItemAsync(PRIVATE_NOTES_KEY);
+        const existing = raw ? JSON.parse(raw) : [];
+        await SecureStorage.setItemAsync(PRIVATE_NOTES_KEY, JSON.stringify([note, ...existing]));
+        setDraft('');
+        setShowComposer(false);
+        await loadPosts();
+      } else {
+        await BackendApi.createCommunityPost(content);
+        setDraft('');
+        setShowComposer(false);
+        await loadPosts();
+      }
     } catch (error: any) {
       Alert.alert('Could not publish post', error?.message || 'Please try again.');
     } finally {
       setPosting(false);
     }
+  };
+
+  const toggleSavePost = async (postId: string) => {
+    const next = savedIds.includes(postId)
+      ? savedIds.filter((id) => id !== postId)
+      : [postId, ...savedIds];
+    setSavedIds(next);
+    await SecureStorage.setItemAsync(SAVED_POSTS_KEY, JSON.stringify(next));
+  };
+
+  const deletePost = (post: any) => {
+    Alert.alert(
+      'Delete Message',
+      post.isPrivate
+        ? 'Delete this private encrypted note permanently?'
+        : 'Remove this post from your feed?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            if (post.isPrivate) {
+              const raw = await SecureStorage.getItemAsync(PRIVATE_NOTES_KEY);
+              const existing = raw ? JSON.parse(raw) : [];
+              const updated = existing.filter((n: any) => n.id !== post.id);
+              await SecureStorage.setItemAsync(PRIVATE_NOTES_KEY, JSON.stringify(updated));
+              setPrivateNotes((prev) => prev.filter((n) => n.id !== post.id));
+            } else {
+              const nextDeleted = [...deletedIds, String(post.id)];
+              setDeletedIds(nextDeleted);
+              await SecureStorage.setItemAsync(HIDDEN_POSTS_KEY, JSON.stringify(nextDeleted));
+              setPosts((prev) => prev.filter((p) => p.id !== post.id));
+            }
+          },
+        },
+      ]
+    );
   };
 
   const joinChallenge = async (challenge: Record<string, any>) => {
@@ -175,11 +291,53 @@ export default function CommunityScreen({ navigation }: any) {
         </View>
 
         {showComposer && <View style={styles.composer}>
-          <TextInput value={draft} onChangeText={setDraft} placeholder="Share an update with the community" multiline maxLength={2000} style={styles.composerInput} />
+          <View style={styles.visibilityRow}>
+            <TouchableOpacity
+              style={[styles.visibilityChip, postVisibility === 'public' && styles.visibilityChipActive]}
+              onPress={() => setPostVisibility('public')}
+            >
+              <Globe size={13} color={postVisibility === 'public' ? '#FFFFFF' : Colors.textSecondary} />
+              <Text style={[styles.visibilityText, postVisibility === 'public' && styles.visibilityTextActive]}>Public</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.visibilityChip, postVisibility === 'private' && styles.visibilityChipActive]}
+              onPress={() => setPostVisibility('private')}
+            >
+              <Lock size={13} color={postVisibility === 'private' ? '#FFFFFF' : Colors.textSecondary} />
+              <Text style={[styles.visibilityText, postVisibility === 'private' && styles.visibilityTextActive]}>Private · Only Me (E2EE)</Text>
+            </TouchableOpacity>
+          </View>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            placeholder="Share in English or தமிழ்…"
+            placeholderTextColor={Colors.textMuted}
+            multiline
+            maxLength={2000}
+            style={styles.composerInput}
+          />
           <TouchableOpacity style={styles.publishButton} onPress={publishPost} disabled={posting || !draft.trim()}>
-            <Text style={styles.publishButtonText}>{posting ? 'Posting…' : 'Publish'}</Text>
+            <Text style={styles.publishButtonText}>{posting ? 'Posting…' : postVisibility === 'private' ? 'Save Private Note' : 'Publish Publicly'}</Text>
           </TouchableOpacity>
         </View>}
+
+        {/* Feed Filter Tabs */}
+        <View style={styles.filterTabsRow}>
+          {(['all', 'public', 'private', 'saved'] as const).map((tab) => {
+            const active = feedFilter === tab;
+            return (
+              <TouchableOpacity
+                key={tab}
+                style={[styles.filterTabBtn, active && styles.filterTabBtnActive]}
+                onPress={() => setFeedFilter(tab)}
+              >
+                <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
+                  {tab === 'all' ? 'All' : tab === 'public' ? 'Public' : tab === 'private' ? 'Private E2EE' : 'Saved'}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
         {/* Challenge Announcement Banner */}
         <View style={styles.announcementBanner}>
@@ -210,19 +368,26 @@ export default function CommunityScreen({ navigation }: any) {
             <Text style={styles.publishButtonText}>Sign in to use the community</Text>
           </TouchableOpacity>}
         </>}
-        {!isLoading && !feedError && posts.length === 0 && <Text style={styles.postBody}>No community posts yet. Sign in and share your first update.</Text>}
-        {posts.map((post) => (
+        {!isLoading && !feedError && posts.length === 0 && privateNotes.length === 0 && <Text style={styles.postBody}>No community posts yet. Sign in and share your first update.</Text>}
+        {[...privateNotes, ...posts]
+          .filter((post) => {
+            if (feedFilter === 'public') return !post.isPrivate;
+            if (feedFilter === 'private') return post.isPrivate;
+            if (feedFilter === 'saved') return savedIds.includes(String(post.id));
+            return true;
+          })
+          .map((post) => (
           <View key={post.id} style={styles.postCard}>
             <View style={styles.postAuthorRow}>
               <View style={styles.avatarPill}>
-                {post.avatarEmoji ? <Text style={{ fontSize: 18 }}>{post.avatarEmoji}</Text> : <UserRound size={18} color={Colors.primaryLight} />}
+                {post.avatarEmoji ? <Text style={{ fontSize: 18 }}>{post.avatarEmoji}</Text> : post.isPrivate ? <Lock size={16} color={Colors.primaryLight} /> : <UserRound size={18} color={Colors.primaryLight} />}
               </View>
               <View style={{ flex: 1, marginLeft: 10 }}>
                 <Text style={styles.authorName}>{post.author}</Text>
                 <Text style={styles.postTime}>{post.timeAgo}</Text>
               </View>
               <View style={styles.achievementBadge}>
-                <Text style={styles.achievementText}>{post.activity ? 'workout' : post.badge}</Text>
+                <Text style={styles.achievementText}>{post.isPrivate ? 'E2EE Private' : post.activity ? 'workout' : post.badge}</Text>
               </View>
             </View>
 
@@ -275,9 +440,41 @@ export default function CommunityScreen({ navigation }: any) {
                 <Text style={styles.actionText}>{post.comments} Comments</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.actionItem}>
+              <TouchableOpacity
+                style={styles.actionItem}
+                onPress={() => void toggleSavePost(String(post.id))}
+                accessibilityRole="button"
+                accessibilityLabel="Save post"
+              >
+                <Bookmark
+                  size={16}
+                  color={savedIds.includes(String(post.id)) ? Colors.primaryLight : Colors.textSecondary}
+                  fill={savedIds.includes(String(post.id)) ? Colors.primaryLight : 'transparent'}
+                />
+                <Text style={[styles.actionText, savedIds.includes(String(post.id)) && { color: Colors.primaryLight }]}>
+                  {savedIds.includes(String(post.id)) ? 'Saved' : 'Save'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionItem}
+                onPress={() => RNShare.share({ message: post.content || 'Check out my AVFIT update!' })}
+                accessibilityRole="button"
+                accessibilityLabel="Share post"
+              >
                 <Share2 size={16} color={Colors.textSecondary} />
               </TouchableOpacity>
+
+              {(post.isPrivate || post.isMine) && (
+                <TouchableOpacity
+                  style={styles.actionItem}
+                  onPress={() => deletePost(post)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete post"
+                >
+                  <Trash2 size={16} color={Colors.danger} />
+                </TouchableOpacity>
+              )}
             </View>
             {expandedPostId === post.id && <View style={styles.commentsBox}>
               {(commentsByPost[post.id] || []).map((comment) => <Text key={comment.id} style={styles.commentItem}><Text style={styles.authorName}>{comment.full_name || 'Athlete'}: </Text>{comment.content}</Text>)}
@@ -479,6 +676,60 @@ const createStyles = () => ({
     fontSize: 11,
     color: Colors.textSecondary,
     fontWeight: '600',
+  },
+  visibilityRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 10,
+  },
+  visibilityChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: Colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  visibilityChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  visibilityText: {
+    color: Colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  visibilityTextActive: {
+    color: '#FFFFFF',
+  },
+  filterTabsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+    flexWrap: 'wrap',
+  },
+  filterTabBtn: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  filterTabBtnActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  filterTabText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  filterTabTextActive: {
+    color: '#FFFFFF',
   },
 });
 

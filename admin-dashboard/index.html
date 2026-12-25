@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AVFIT — Live User Involvement & Analytics Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0f0e13;
+      --surface: #181622;
+      --surface-2: #221f31;
+      --border: rgba(255, 255, 255, 0.09);
+      --primary: #7c3aed;
+      --primary-light: #a78bfa;
+      --green: #10b981;
+      --orange: #f59e0b;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', system-ui, sans-serif; }
+    body { background: radial-gradient(circle at top right, #24193f, var(--bg) 55%); color: var(--text); min-height: 100vh; padding: 24px; }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo-badge { width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #7c3aed, #4c1d95); display: grid; place-items: center; font-weight: 800; font-size: 16px; }
+    .brand h1 { font-size: 20px; font-weight: 800; }
+    .brand p { font-size: 12px; color: var(--muted); }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); padding: 9px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    .btn:hover { border-color: var(--primary-light); }
+    .btn-primary { background: var(--primary); border-color: var(--primary); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: rgba(24, 22, 34, 0.85); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 20px; padding: 20px; }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi-value { font-size: 32px; font-weight: 800; margin: 6px 0 4px; }
+    .kpi-delta { font-size: 12px; font-weight: 600; }
+    .delta-up { color: var(--green); }
+    .delta-warn { color: var(--orange); }
+    .grid-2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; margin-bottom: 24px; }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+    .section-title { font-size: 16px; font-weight: 700; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .bar-list { display: flex; flex-direction: column; gap: 14px; }
+    .bar-row-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .bar-track { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--primary-light)); }
+    .traffic-bars { display: flex; align-items: flex-end; justify-content: space-between; height: 160px; gap: 10px; padding-top: 12px; }
+    .day-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+    .col-pair { display: flex; align-items: flex-end; gap: 4px; width: 100%; justify-content: center; height: 120px; }
+    .col-in { width: 12px; background: var(--primary-light); border-radius: 6px 6px 0 0; }
+    .col-out { width: 12px; background: rgba(239, 68, 68, 0.7); border-radius: 6px 6px 0 0; }
+    .day-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; }
+    .pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .pill-active { background: rgba(16, 185, 129, 0.16); color: var(--green); }
+    .pill-idle { background: rgba(245, 158, 11, 0.16); color: var(--orange); }
+    .api-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .api-input { flex: 1; min-width: 240px; background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 12px; font-size: 13px; }
+    .notice { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .gate-overlay { position: fixed; inset: 0; background: rgba(10, 9, 15, 0.94); backdrop-filter: blur(14px); display: flex; align-items: center; justify-content: center; z-index: 99; padding: 20px; }
+    .gate-card { width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border); border-radius: 24px; padding: 28px; text-align: center; }
+    .gate-card h2 { font-size: 20px; font-weight: 800; margin: 12px 0 6px; }
+    .gate-card p { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+    .gate-error { color: var(--red); font-size: 12px; font-weight: 600; margin-top: 8px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div id="passwordGate" class="gate-overlay">
+    <div class="gate-card">
+      <div class="logo-badge" style="margin:0 auto;">AV</div>
+      <h2>AVFIT Admin Access</h2>
+      <p>Enter your dashboard password to view live user analytics and export automation data.</p>
+      <input id="gatePasswordInput" class="api-input" style="width:100%;margin-bottom:12px;" type="password" placeholder="Enter dashboard password" onkeydown="if(event.key==='Enter')unlockDashboard()" />
+      <button class="btn btn-primary" style="width:100%;padding:12px;" onclick="unlockDashboard()">Unlock Dashboard</button>
+      <div id="gateError" class="gate-error"></div>
+    </div>
+  </div>
+
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo-badge">AV</div>
+        <div>
+          <h1>AVFIT Involvement Dashboard</h1>
+          <p id="statusSubtitle">Live User Activity, Retention & Feature Usage Monitor</p>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn" onclick="exportJson()">Download JSON</button>
+        <button class="btn" onclick="exportCsv()">Download CSV</button>
+        <button class="btn btn-primary" onclick="fetchLiveAnalytics()">Refresh Live Data</button>
+      </div>
+    </header>
+
+    <div class="api-bar">
+      <input id="apiUrlInput" class="api-input" value="https://avfit-api.onrender.com/api/v1/admin/analytics" />
+      <button class="btn btn-primary" onclick="fetchLiveAnalytics()">Sync Live Backend</button>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Total Registered Users</div>
+        <div class="kpi-value" id="kpiTotalUsers">--</div>
+        <div class="kpi-delta delta-up" id="kpiTotalDelta">Waiting for live sync</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Active Users (24h)</div>
+        <div class="kpi-value" id="kpiActiveUsers">--</div>
+        <div class="kpi-delta delta-up" id="kpiActivePct">--</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">New Signups (7d)</div>
+        <div class="kpi-value" id="kpiNewUsers7d">--</div>
+        <div class="kpi-delta delta-up">Registered in last 7 days</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Peak Login / Usage Time</div>
+        <div class="kpi-value" id="kpiPeakWindow" style="font-size:22px;padding-top:6px;">--</div>
+        <div class="kpi-delta delta-warn" id="kpiUpdatedAt">--</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="section-title">
+          <span>New Users Joined (Last 7 Days)</span>
+          <span style="font-size:11px;color:var(--muted);">Daily Signups</span>
+        </div>
+        <div class="traffic-bars" id="trafficChart"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">
+          <span>Feature Involvement</span>
+          <span style="font-size:11px;color:var(--muted);">% of Total Users</span>
+        </div>
+        <div class="bar-list" id="featureBars"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px;">
+      <div class="section-title">
+        <span>Peak Usage & Login Hours (IST — 24h)</span>
+        <span style="font-size:11px;color:var(--muted);">Hover bars for exact hour & activity count</span>
+      </div>
+      <div class="traffic-bars" id="hourlyChart" style="height:140px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">
+        <span>Recent User Activity & Login Time</span>
+        <span style="font-size:11px;color:var(--muted);" id="dataSourceBadge">Connecting…</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Primary Feature Used</th>
+              <th>Sessions (7d)</th>
+              <th>Last Seen</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="userTableBody"></tbody>
+        </table>
+      </div>
+      <p class="notice">Use <strong>Download JSON</strong> or <strong>Download CSV</strong> above for your automation pipelines.</p>
+    </div>
+  </div>
+
+  <script>
+    let adminPassword = sessionStorage.getItem('avfit_admin_pw') || '';
+    const state = {
+      totalUsers: 0,
+      activeUsers: 0,
+      newUsers7d: 0,
+      peakWindow: '--',
+      hourlyActivity: [],
+      traffic: [],
+      features: [],
+      users: [],
+      generatedAt: null
+    };
+
+    function render() {
+      document.getElementById('kpiTotalUsers').textContent = Number(state.totalUsers || 0).toLocaleString();
+      document.getElementById('kpiActiveUsers').textContent = Number(state.activeUsers || 0).toLocaleString();
+      document.getElementById('kpiNewUsers7d').textContent = Number(state.newUsers7d || 0).toLocaleString();
+      const totalPct = state.totalUsers ? Math.round((state.activeUsers / state.totalUsers) * 100) : 0;
+      document.getElementById('kpiActivePct').textContent = `${totalPct}% active in last 24h`;
+      document.getElementById('kpiTotalDelta').textContent = `+${state.newUsers7d} new in 7d`;
+      document.getElementById('kpiPeakWindow').textContent = state.peakWindow || '--';
+      document.getElementById('kpiUpdatedAt').textContent = state.generatedAt ? 'Updated ' + new Date(state.generatedAt).toLocaleTimeString() : 'Live DB';
+
+      const maxHr = Math.max(...(state.hourlyActivity || []).map(h => Number(h.count || 0)), 1);
+      document.getElementById('hourlyChart').innerHTML = (state.hourlyActivity || []).map(h => `
+        <div class="day-col" style="gap:4px;">
+          <div class="col-pair" style="height:98px;">
+            <div class="col-in" style="width:10px;height:${Math.max(4, Math.round((Number(h.count || 0) / maxHr) * 92))}px;background:${h.count === maxHr && h.count > 0 ? '#10b981' : 'var(--primary-light)'};" title="${h.label} IST: ${h.count} events"></div>
+          </div>
+          <div class="day-label" style="font-size:9px;">${h.hour % 3 === 0 ? String(h.hour).padStart(2, '0') + 'h' : ''}</div>
+        </div>
+      `).join('');
+
+      const maxVal = Math.max(...state.traffic.map(d => Number(d.inCount || 0)), 1);
+      document.getElementById('trafficChart').innerHTML = state.traffic.map(d => `
+        <div class="day-col">
+          <div class="col-pair">
+            <div class="col-in" style="height:${Math.max(6, Math.round((Number(d.inCount || 0) / maxVal) * 110))}px" title="Joined: ${d.inCount}"></div>
+          </div>
+          <div class="day-label">${d.day} (${d.inCount})</div>
+        </div>
+      `).join('');
+
+      document.getElementById('featureBars').innerHTML = state.features.map(f => `
+        <div>
+          <div class="bar-row-top"><span>${f.name} (${f.users || 0} users)</span><span>${f.pct}%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${f.pct}%"></div></div>
+        </div>
+      `).join('');
+
+      document.getElementById('userTableBody').innerHTML = state.users.length
+        ? state.users.map(u => `
+          <tr>
+            <td><strong>${u.name}</strong></td>
+            <td>${u.feature}</td>
+            <td>${u.sessions}</td>
+            <td>${u.lastSeen}</td>
+            <td><span class="pill ${u.status === 'Active' ? 'pill-active' : 'pill-idle'}">${u.status}</span></td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="5" style="color:var(--muted);text-align:center;">No user records loaded yet.</td></tr>';
+    }
+
+    async function unlockDashboard() {
+      const input = document.getElementById('gatePasswordInput').value.trim();
+      if (!input) {
+        document.getElementById('gateError').textContent = 'Please enter your password.';
+        return;
+      }
+      adminPassword = input;
+      const ok = await fetchLiveAnalytics(true);
+      if (ok) {
+        sessionStorage.setItem('avfit_admin_pw', adminPassword);
+        document.getElementById('passwordGate').style.display = 'none';
+      }
+    }
+
+    async function fetchLiveAnalytics(fromGate = false) {
+      const url = document.getElementById('apiUrlInput').value.trim();
+      try {
+        const res = await fetch(url, {
+          headers: { 'x-admin-password': adminPassword }
+        });
+        if (res.status === 401) {
+          document.getElementById('gateError').textContent = 'Incorrect password. Please try again.';
+          document.getElementById('passwordGate').style.display = 'flex';
+          return false;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        state.totalUsers = data.totalUsers || 0;
+        state.activeUsers = data.activeUsers || 0;
+        state.newUsers7d = data.newUsers7d || 0;
+        state.peakWindow = data.peakWindow || '--';
+        state.hourlyActivity = Array.isArray(data.hourlyActivity) ? data.hourlyActivity : [];
+        state.traffic = Array.isArray(data.traffic) ? data.traffic : [];
+        state.features = Array.isArray(data.features) ? data.features : [];
+        state.users = Array.isArray(data.users) ? data.users : [];
+        state.generatedAt = data.generatedAt || new Date().toISOString();
+        document.getElementById('dataSourceBadge').textContent = 'Connected to Live AVFIT Database';
+        document.getElementById('gateError').textContent = '';
+        render();
+        return true;
+      } catch (e) {
+        document.getElementById('dataSourceBadge').textContent = 'API unreachable: ' + e.message;
+        if (fromGate) {
+          document.getElementById('gateError').textContent = 'Could not reach live backend (' + e.message + ').';
+        }
+        return false;
+      }
+    }
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'avfit-live-analytics.json';
+      a.click();
+    }
+
+    function exportCsv() {
+      const rows = [['User', 'Feature', 'Sessions (7d)', 'Last Seen', 'Status'], ...state.users.map(u => [u.name, u.feature, u.sessions, u.lastSeen, u.status])];
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'avfit-live-users.csv';
+      a.click();
+    }
+
+    if (adminPassword) {
+      document.getElementById('passwordGate').style.display = 'none';
+      fetchLiveAnalytics();
+    }
+  </script>
+</body>
+</html>

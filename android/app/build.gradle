@@ -120,8 +120,8 @@ android {
         applicationId 'com.avfit.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 51
-        versionName "1.1.39"
+        versionCode 53
+        versionName "1.1.40"
         manifestPlaceholders = [googleMapsApiKey: project.env.get("AVFIT_GOOGLE_MAPS_API_KEY", "")]
     }
     signingConfigs {

@@ -4,6 +4,7 @@ import BackgroundService from 'react-native-background-actions';
 import { type GeoPosition } from 'react-native-geolocation-service';
 import { getCurrentLocation, getLocationPermission, requestLocationPermission, watchLocation, type LocationSubscription } from '../services/locationAdapter';
 import { GPSPoint } from '../types';
+import { DEFAULT_FILTER_CONFIG, filterAndComputeIncrementalDistance } from '../modules/walking-analyzer/services/HaversineCalculator';
 
 export type TrackingStatus =
   | 'idle'
@@ -239,7 +240,7 @@ export function useLocationTracker() {
       timestamp,
     };
 
-    if (fixAccuracy > 45) {
+    if (fixAccuracy > DEFAULT_FILTER_CONFIG.maxHorizontalAccuracyMeters) {
       setGpsAccuracy(Math.round(fixAccuracy));
       setLastUpdateTime(new Date(timestamp).toLocaleTimeString());
       if (Date.now() - (lastAcceptedPoint.current?.timestamp || trackingStartedAtRef.current || timestamp) > 10000) {
@@ -252,55 +253,43 @@ export function useLocationTracker() {
     setGpsAccuracy(Math.round(fixAccuracy));
     setLastUpdateTime(new Date().toLocaleTimeString());
 
-    // -----------------------------------------------------------------
-    // FILTERING: Reject invalid readings
-    // -----------------------------------------------------------------
-    // A. Reject excessively inaccurate readings (> 25 meters accuracy)
-    if (lastAcceptedPoint.current) {
-      const prev = lastAcceptedPoint.current;
-      const distMeters = haversineDistanceMeters(prev.latitude, prev.longitude, latitude, longitude);
-      const timeDeltaSec = Math.max(0.1, (timestamp - prev.timestamp) / 1000);
-      const calculatedSpeedMps = distMeters / timeDeltaSec;
+    const previousPoint = lastAcceptedPoint.current;
+    const previousWalkingPoint = previousPoint ? {
+      latitude: previousPoint.latitude,
+      longitude: previousPoint.longitude,
+      altitude: previousPoint.altitude ?? null,
+      accuracy: previousPoint.accuracy ?? 999,
+      speed: previousPoint.speed ?? null,
+      heading: null,
+      timestamp: previousPoint.timestamp,
+    } : null;
+    const currentWalkingPoint = {
+      latitude: currentPoint.latitude,
+      longitude: currentPoint.longitude,
+      altitude: currentPoint.altitude ?? null,
+      accuracy: currentPoint.accuracy ?? 999,
+      speed: currentPoint.speed ?? null,
+      heading: null,
+      timestamp: currentPoint.timestamp,
+    };
+    const filterResult = filterAndComputeIncrementalDistance(
+      previousWalkingPoint,
+      currentWalkingPoint,
+      DEFAULT_FILTER_CONFIG,
+    );
+    if (!filterResult.accepted) return;
 
-      // B. Reject impossible jumps (> 25 m/s = 90 km/h) to avoid route distortion
-      if (calculatedSpeedMps > 25) {
-        return;
-      }
-
-      // C. A poor fix can wander by several metres while the user is stationary.
-      // Scale the deadband with measured uncertainty, and never substitute the
-      // jump-derived speed for missing device speed (that made GPS jitter look
-      // like real movement).
-      const reportedAccuracy = Math.max(fixAccuracy, prev.accuracy ?? fixAccuracy);
-      const jitterDeadbandMeters = Math.max(3, Math.min(10, reportedAccuracy * 0.35));
-      const deviceSpeedMps = typeof speed === 'number' && Number.isFinite(speed) && speed >= 0
-        ? speed
-        : null;
-      if (distMeters < jitterDeadbandMeters) {
-        const clearMotionOnStrongFix = reportedAccuracy <= 15 && deviceSpeedMps !== null && deviceSpeedMps >= 0.65;
-        if (!clearMotionOnStrongFix) return;
-      }
-
-      // Weak fixes are still useful for walking when the accumulated movement
-      // is clearly larger than the reported error. Requiring the provider's
-      // speed field here dropped most real walks on phones that report null.
-      if (reportedAccuracy > 25 && distMeters < Math.max(10, reportedAccuracy * 0.55)
-        && (deviceSpeedMps === null || deviceSpeedMps < 0.65)) {
-        return;
-      }
-
-      // Accepted point! Accrue distance
-      const distKm = distMeters / 1000;
+    if (previousPoint) {
+      const timeDeltaSec = Math.max(0.1, (timestamp - previousPoint.timestamp) / 1000);
+      const distKm = filterResult.incrementalDistanceMeters / 1000;
       totalDistanceRef.current += distKm;
       setTotalDistanceKm(parseFloat(totalDistanceRef.current.toFixed(3)));
       if (totalDistanceRef.current > 0.01 && activeDurationRef.current > 0) {
         setAvgPace(formatPace(activeDurationRef.current / totalDistanceRef.current));
       }
 
-      // Update Live Pace
-      if (distKm > 0 && timeDeltaSec > 0) {
-        const currentPaceSec = timeDeltaSec / distKm;
-        setLivePace(formatPace(currentPaceSec));
+      if (distKm > 0) {
+        setLivePace(formatPace(timeDeltaSec / distKm));
       }
     }
 
@@ -390,6 +379,10 @@ export function useLocationTracker() {
   const pauseTracking = useCallback(() => {
     if (!isTrackingActive.current) return;
     isPausedRef.current = true;
+    // Do not measure the time spent paused as a GPS segment on resume. The
+    // first fresh fix after resume becomes a new route anchor with no distance
+    // attributed to the gap.
+    lastAcceptedPoint.current = null;
     setStatus('paused');
   }, []);
 

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AVFIT — User Involvement & Analytics Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0f0e13;
+      --surface: #181622;
+      --surface-2: #221f31;
+      --border: rgba(255, 255, 255, 0.09);
+      --primary: #7c3aed;
+      --primary-light: #a78bfa;
+      --green: #10b981;
+      --orange: #f59e0b;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', system-ui, sans-serif; }
+    body { background: radial-gradient(circle at top right, #24193f, var(--bg) 55%); color: var(--text); min-height: 100vh; padding: 24px; }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo-badge { width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #7c3aed, #4c1d95); display: grid; place-items: center; font-weight: 800; font-size: 16px; letter-spacing: 0.5px; }
+    .brand h1 { font-size: 20px; font-weight: 800; }
+    .brand p { font-size: 12px; color: var(--muted); }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); padding: 9px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    .btn:hover { border-color: var(--primary-light); }
+    .btn-primary { background: var(--primary); border-color: var(--primary); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: rgba(24, 22, 34, 0.85); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 20px; padding: 20px; }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi-value { font-size: 32px; font-weight: 800; margin: 6px 0 4px; }
+    .kpi-delta { font-size: 12px; font-weight: 600; }
+    .delta-up { color: var(--green); }
+    .delta-warn { color: var(--orange); }
+    .grid-2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; margin-bottom: 24px; }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+    .section-title { font-size: 16px; font-weight: 700; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .bar-list { display: flex; flex-direction: column; gap: 14px; }
+    .bar-row-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .bar-track { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--primary-light)); }
+    .traffic-bars { display: flex; align-items: flex-end; justify-content: space-between; height: 160px; gap: 10px; padding-top: 12px; }
+    .day-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+    .col-pair { display: flex; align-items: flex-end; gap: 4px; width: 100%; justify-content: center; height: 120px; }
+    .col-in { width: 12px; background: var(--primary-light); border-radius: 6px 6px 0 0; }
+    .col-out { width: 12px; background: rgba(239, 68, 68, 0.7); border-radius: 6px 6px 0 0; }
+    .day-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; }
+    .pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .pill-active { background: rgba(16, 185, 129, 0.16); color: var(--green); }
+    .pill-idle { background: rgba(245, 158, 11, 0.16); color: var(--orange); }
+    .api-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .api-input { flex: 1; min-width: 240px; background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 12px; font-size: 13px; }
+    .notice { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo-badge">AV</div>
+        <div>
+          <h1>AVFIT Involvement Dashboard</h1>
+          <p>Live User Activity, Retention & Feature Usage Monitor</p>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn" onclick="exportCsv()">Export CSV</button>
+        <button class="btn btn-primary" onclick="refreshDashboard()">Refresh Data</button>
+      </div>
+    </header>
+
+    <div class="api-bar">
+      <input id="apiUrlInput" class="api-input" placeholder="Optional: Backend Analytics API URL (e.g. https://your-api.com/admin/analytics)" />
+      <input id="apiKeyInput" class="api-input" type="password" placeholder="Admin Bearer Token (optional)" />
+      <button class="btn btn-primary" onclick="connectLiveApi()">Connect Live API</button>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Total Registered Users</div>
+        <div class="kpi-value" id="kpiTotalUsers">1,284</div>
+        <div class="kpi-delta delta-up" id="kpiTotalDelta">+42 this week</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Active Users (24h)</div>
+        <div class="kpi-value" id="kpiActiveUsers">392</div>
+        <div class="kpi-delta delta-up">30.5% daily engagement</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">New Signups / Left (7d)</div>
+        <div class="kpi-value" id="kpiInOut">68 / 9</div>
+        <div class="kpi-delta delta-up">Net +59 retained users</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Avg. Daily Sessions / User</div>
+        <div class="kpi-value" id="kpiSessions">2.4</div>
+        <div class="kpi-delta delta-warn">Peak: 6–8 AM & 6–9 PM</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="section-title">
+          <span>Users Coming vs Leaving (Last 7 Days)</span>
+          <span style="font-size:11px;color:var(--muted);">Purple = Joined · Red = Inactive/Left</span>
+        </div>
+        <div class="traffic-bars" id="trafficChart"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">
+          <span>Most Used App Features</span>
+          <span style="font-size:11px;color:var(--muted);">Share of Active Users</span>
+        </div>
+        <div class="bar-list" id="featureBars"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">
+        <span>Recent User Involvement</span>
+        <span style="font-size:11px;color:var(--muted);" id="dataSourceBadge">Preview Mode (Connect API for Live DB)</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Primary Feature Used</th>
+              <th>Sessions (7d)</th>
+              <th>Last Seen</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="userTableBody"></tbody>
+        </table>
+      </div>
+      <p class="notice">Tip: Connect your AVFIT backend `/admin/analytics` endpoint above to stream live PostgreSQL/Supabase counts directly into this dashboard.</p>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      traffic: [
+        { day: 'Mon', inCount: 12, outCount: 2 },
+        { day: 'Tue', inCount: 16, outCount: 1 },
+        { day: 'Wed', inCount: 9, outCount: 2 },
+        { day: 'Thu', inCount: 21, outCount: 1 },
+        { day: 'Fri', inCount: 18, outCount: 2 },
+        { day: 'Sat', inCount: 26, outCount: 1 },
+        { day: 'Sun', inCount: 24, outCount: 0 }
+      ],
+      features: [
+        { name: 'AI Food Scanner & Meal Card Share', pct: 84 },
+        { name: 'Classic Plans & Gym Workouts', pct: 76 },
+        { name: 'Live GPS Walk / Run Tracking', pct: 68 },
+        { name: '7-Day AI Diet Planner', pct: 54 },
+        { name: 'Community Posts & Private Notes', pct: 41 }
+      ],
+      users: [
+        { name: 'Srini K.', feature: 'Classic Plans · Full Body Builder', sessions: 11, lastSeen: '4 mins ago', status: 'Active' },
+        { name: 'Priya R.', feature: 'AI Food Scanner + Meal Share', sessions: 9, lastSeen: '18 mins ago', status: 'Active' },
+        { name: 'Arun V.', feature: 'GPS Outdoor Run (5.2 km)', sessions: 7, lastSeen: '1 hour ago', status: 'Active' },
+        { name: 'Divya M.', feature: '7-Day Diet Planner', sessions: 5, lastSeen: '3 hours ago', status: 'Active' },
+        { name: 'Karthik S.', feature: 'Community Challenges', sessions: 2, lastSeen: '4 days ago', status: 'Idle' }
+      ]
+    };
+
+    function render() {
+      const maxVal = Math.max(...state.traffic.map(d => Math.max(d.inCount, d.outCount)), 1);
+      document.getElementById('trafficChart').innerHTML = state.traffic.map(d => `
+        <div class="day-col">
+          <div class="col-pair">
+            <div class="col-in" style="height:${Math.round((d.inCount / maxVal) * 110)}px" title="Joined: ${d.inCount}"></div>
+            <div class="col-out" style="height:${Math.max(4, Math.round((d.outCount / maxVal) * 110))}px" title="Left: ${d.outCount}"></div>
+          </div>
+          <div class="day-label">${d.day}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('featureBars').innerHTML = state.features.map(f => `
+        <div>
+          <div class="bar-row-top"><span>${f.name}</span><span>${f.pct}%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${f.pct}%"></div></div>
+        </div>
+      `).join('');
+
+      document.getElementById('userTableBody').innerHTML = state.users.map(u => `
+        <tr>
+          <td><strong>${u.name}</strong></td>
+          <td>${u.feature}</td>
+          <td>${u.sessions}</td>
+          <td>${u.lastSeen}</td>
+          <td><span class="pill ${u.status === 'Active' ? 'pill-active' : 'pill-idle'}">${u.status}</span></td>
+        </tr>
+      `).join('');
+    }
+
+    async function connectLiveApi() {
+      const url = document.getElementById('apiUrlInput').value.trim();
+      const token = document.getElementById('apiKeyInput').value.trim();
+      if (!url) return alert('Enter your backend analytics endpoint URL.');
+      try {
+        const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (data.totalUsers != null) document.getElementById('kpiTotalUsers').textContent = Number(data.totalUsers).toLocaleString();
+        if (data.activeUsers != null) document.getElementById('kpiActiveUsers').textContent = Number(data.activeUsers).toLocaleString();
+        if (Array.isArray(data.features)) state.features = data.features;
+        if (Array.isArray(data.users)) state.users = data.users;
+        document.getElementById('dataSourceBadge').textContent = 'Connected to Live API';
+        render();
+      } catch (e) {
+        alert('Could not fetch live analytics: ' + e.message);
+      }
+    }
+
+    function refreshDashboard() {
+      render();
+    }
+
+    function exportCsv() {
+      const rows = [['User', 'Feature', 'Sessions', 'Last Seen', 'Status'], ...state.users.map(u => [u.name, u.feature, u.sessions, u.lastSeen, u.status])];
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'avfit-user-involvement.csv';
+      a.click();
+    }
+
+    render();
+  </script>
+</body>
+</html>

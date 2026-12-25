@@ -23,7 +23,7 @@ interface LiveWalkingMapProps {
   height?: number | string;
 }
 
-const STRAVA_ORANGE = '#2DF461';
+const AVFIT_GREEN = '#20A36D';
 
 export const LiveWalkingMap: React.FC<LiveWalkingMapProps> = ({
   currentLocation,
@@ -131,7 +131,7 @@ export const LiveWalkingMap: React.FC<LiveWalkingMapProps> = ({
       {/* GPS Acquisition Loading State */}
       {status === 'starting' && !currentLocation && (
         <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color={STRAVA_ORANGE} />
+          <ActivityIndicator size="large" color={AVFIT_GREEN} />
           <Text style={styles.loadingTitle}>Connecting to GPS Satellites...</Text>
           <Text style={styles.loadingSubtitle}>
             Stand outdoors with a clear line-of-sight to the sky for high precision
@@ -169,7 +169,7 @@ export const LiveWalkingMap: React.FC<LiveWalkingMapProps> = ({
         {renderRouteCoordinates.length > 1 && (
           <Polyline
             coordinates={mapPolylineCoordinates}
-            strokeColor={STRAVA_ORANGE}
+            strokeColor={AVFIT_GREEN}
             strokeWidth={5}
             lineCap="round"
             lineJoin="round"
@@ -222,7 +222,7 @@ export const LiveWalkingMap: React.FC<LiveWalkingMapProps> = ({
         {autoFollow ? (
           <Crosshair size={20} color="#FFFFFF" />
         ) : (
-          <Navigation size={20} color="#2D3748" />
+          <Navigation size={20} color="#40564A" />
         )}
       </TouchableOpacity>
     </View>
@@ -301,11 +301,11 @@ const createStyles = () => ({
     borderColor: '#203846',
   },
   recenterButtonActive: {
-    backgroundColor: STRAVA_ORANGE,
-    borderColor: STRAVA_ORANGE,
+    backgroundColor: AVFIT_GREEN,
+    borderColor: AVFIT_GREEN,
   },
   startBadge: {
-    backgroundColor: '#00D7C2',
+    backgroundColor: '#087F55',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
@@ -334,7 +334,7 @@ const createStyles = () => ({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(252, 82, 0, 0.22)',
+    backgroundColor: 'rgba(8, 127, 85, 0.22)',
   },
   beaconCore: {
     width: 20,
@@ -353,6 +353,6 @@ const createStyles = () => ({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: STRAVA_ORANGE,
+    backgroundColor: AVFIT_GREEN,
   },
 });

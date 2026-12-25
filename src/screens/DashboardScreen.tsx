@@ -3,36 +3,44 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   ScrollView,
   TouchableOpacity,
   StatusBar,
   AppState,
+  Modal,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../theme/colors';
+import { Spacing, Radii, Typography } from '../theme/tokens';
 import {
   Flame,
   Camera,
-  ChevronRight,
   PersonStanding,
   Bike,
   Mountain,
   Footprints,
   Dumbbell,
-  Users,
-  ArrowUpRight,
+  MessageCircle,
+  Plus,
+  Utensils,
+  ChevronLeft,
+  ChevronRight,
+  Moon,
+  X,
   type LucideIcon,
 } from 'lucide-react-native';
 import Svg, { Circle } from 'react-native-svg';
 import AvfitLogo from '../components/common/AvfitLogo';
 import ProfileAvatar from '../components/common/ProfileAvatar';
-import HealthConnectionsCard from '../components/profile/HealthConnectionsCard';
 import AITrainingCoachCard from '../components/dashboard/AITrainingCoachCard';
+import { AmbientAuroraBackdrop, AuroraSurface } from '../components/common/AuroraSurface';
 import { AuthService } from '../services/auth';
 import { FitnessProfileService } from '../services/fitnessProfile';
 import { ActivityService } from '../services/activityService';
 import { BackendApi } from '../services/backendApi';
+import { SecureStorage } from '../services/secureStorage';
+import { SleepTrackerService, SleepRecord } from '../services/sleepTracker';
 import { DailyHealthSummary, HealthIntegrationService } from '../services/healthIntegrationService';
 import { FitnessProfile, UserProfile, UserFitnessStats, RecordedActivity } from '../types';
 
@@ -45,12 +53,19 @@ export default function DashboardScreen({ navigation }: any) {
   const [userStats, setUserStats] = useState<UserFitnessStats | null>(null);
   const [recentActivities, setRecentActivities] = useState<RecordedActivity[]>([]);
   const [healthSummary, setHealthSummary] = useState<DailyHealthSummary | null>(null);
+  const [todayMeals, setTodayMeals] = useState<Array<Record<string, any>>>([]);
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(() => new Date().toDateString());
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [sleepCardVisible, setSleepCardVisible] = useState(true);
+  const [sleepRecords, setSleepRecords] = useState<SleepRecord[]>([]);
+  const [sleepModalOpen, setSleepModalOpen] = useState(false);
   const [healthConnected, setHealthConnected] = useState(false);
   const [trainingRecommendation, setTrainingRecommendation] = useState<Record<string, any> | null>(null);
   const [trainingLoading, setTrainingLoading] = useState(false);
   const [trainingError, setTrainingError] = useState('');
   const fetchInFlight = useRef(false);
   const fetchQueued = useRef(false);
+
   const fetchData = async () => {
     if (fetchInFlight.current) {
       fetchQueued.current = true;
@@ -58,47 +73,50 @@ export default function DashboardScreen({ navigation }: any) {
     }
     fetchInFlight.current = true;
     try {
-    const [userResult, fitnessResult, statsResult, activitiesResult, connectedResult, trainingResult] = await Promise.allSettled([
-      AuthService.getUserProfile(),
-      FitnessProfileService.getFitnessProfile(),
-      ActivityService.getUserStats(),
-      ActivityService.getUserActivities(),
-      HealthIntegrationService.isConnected(),
-      BackendApi.getTrainingRecommendation(),
-    ]);
+      const [userResult, fitnessResult, statsResult, activitiesResult, connectedResult, trainingResult, mealsResult] = await Promise.allSettled([
+        AuthService.getUserProfile(),
+        FitnessProfileService.getFitnessProfile(),
+        ActivityService.getUserStats(),
+        ActivityService.getUserActivities(),
+        HealthIntegrationService.isConnected(),
+        BackendApi.getTrainingRecommendation(),
+        BackendApi.getMeals(),
+      ]);
 
-    if (userResult.status === 'fulfilled') setUserProfile(userResult.value);
-    if (fitnessResult.status === 'fulfilled') setFitnessProfile(fitnessResult.value);
-    if (statsResult.status === 'fulfilled') setUserStats(statsResult.value);
-    if (activitiesResult.status === 'fulfilled') setRecentActivities(activitiesResult.value);
-    if (trainingResult.status === 'fulfilled') {
-      setTrainingRecommendation(trainingResult.value.recommendation);
-      setTrainingError('');
-    } else {
-      setTrainingRecommendation(null);
-      const message = String(trainingResult.reason?.message || '');
-      setTrainingError(/not found|404/i.test(message)
-        ? 'Update the AVFIT backend to enable your AI training plan.'
-        : message || 'Training suggestions are temporarily unavailable.');
-    }
-    const connected = connectedResult.status === 'fulfilled' && connectedResult.value;
-    setHealthConnected(connected);
-    if (connected) {
-      const summary = await HealthIntegrationService.getDailySummary().catch((error) => {
-        console.warn('[Dashboard] Could not load daily health summary', error);
-        return null;
-      });
-      setHealthSummary(summary);
-    } else {
-      setHealthSummary(null);
-    }
+      if (userResult.status === 'fulfilled') setUserProfile(userResult.value);
+      if (fitnessResult.status === 'fulfilled') setFitnessProfile(fitnessResult.value);
+      if (statsResult.status === 'fulfilled') setUserStats(statsResult.value);
+      if (activitiesResult.status === 'fulfilled') setRecentActivities(activitiesResult.value);
+      const loadedProfile = fitnessResult.status === 'fulfilled' ? fitnessResult.value : fitnessProfile;
+      const remoteRec = trainingResult.status === 'fulfilled' ? trainingResult.value?.recommendation : null;
+      if (isValidTrainingRecommendation(remoteRec)) {
+        setTrainingRecommendation(remoteRec);
+        setTrainingError('');
+      } else {
+        setTrainingRecommendation(buildFallbackTrainingRecommendation(loadedProfile));
+        setTrainingError('');
+      }
+      if (mealsResult.status === 'fulfilled') {
+        setTodayMeals(mealsResult.value.meals || []);
+      }
+      const connected = connectedResult.status === 'fulfilled' && connectedResult.value;
+      setHealthConnected(connected);
+      if (connected) {
+        const summary = await HealthIntegrationService.getDailySummary().catch((error) => {
+          console.warn('[Dashboard] Could not load daily health summary', error);
+          return null;
+        });
+        setHealthSummary(summary);
+      } else {
+        setHealthSummary(null);
+      }
 
-    if (userResult.status === 'rejected' && !BackendApi.hasAuthToken()) {
-      navigation?.getParent?.()?.reset?.({ index: 0, routes: [{ name: 'AuthWelcome' }] });
-    }
-    if ([userResult, fitnessResult, statsResult, activitiesResult].some((result) => result.status === 'rejected')) {
-      console.warn('[Dashboard] Some account progress data could not be refreshed');
-    }
+      if (userResult.status === 'rejected' && !BackendApi.hasAuthToken()) {
+        navigation?.getParent?.()?.reset?.({ index: 0, routes: [{ name: 'AuthWelcome' }] });
+      }
+      if ([userResult, fitnessResult, statsResult, activitiesResult].some((result) => result.status === 'rejected')) {
+        console.warn('[Dashboard] Some account progress data could not be refreshed');
+      }
     } finally {
       fetchInFlight.current = false;
       if (fetchQueued.current) {
@@ -109,12 +127,26 @@ export default function DashboardScreen({ navigation }: any) {
   };
 
   useEffect(() => {
+    SecureStorage.getItemAsync('avfit_sleep_cycle_hidden').then((val) => {
+      if (val === 'true') setSleepCardVisible(false);
+    }).catch(() => undefined);
+    void SleepTrackerService.checkAndRecordOnWake().then(() =>
+      SleepTrackerService.getSleepRecords().then(setSleepRecords)
+    );
     fetchData();
     const unsubscribe = navigation?.addListener?.('focus', () => {
       fetchData();
+      void SleepTrackerService.getSleepRecords().then(setSleepRecords);
     });
     const appStateSubscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') fetchData();
+      if (nextState === 'background' || nextState === 'inactive') {
+        void SleepTrackerService.markPhoneInactive();
+      } else if (nextState === 'active') {
+        void SleepTrackerService.checkAndRecordOnWake().then(() =>
+          SleepTrackerService.getSleepRecords().then(setSleepRecords)
+        );
+        fetchData();
+      }
     });
     return () => {
       if (typeof unsubscribe === 'function') unsubscribe();
@@ -130,23 +162,47 @@ export default function DashboardScreen({ navigation }: any) {
   const proteinTarget = fitnessProfile?.dailyProteinG || 140;
   const stepTarget = fitnessProfile?.dailyStepGoal || userStats?.todayStepGoal || 8000;
 
-  const stepsToday = healthConnected ? (healthSummary?.steps || 0) : (userStats?.todaySteps || 0);
-  const activityCaloriesToday = healthConnected
-    ? (healthSummary?.activeCalories || 0)
-    : (userStats?.todayCalories || 0);
-  const movementMinutesToday = recentActivities
-    .filter((activity) => new Date(activity.createdAt).toDateString() === new Date().toDateString())
+  const todayDate = new Date();
+  const isViewingToday = selectedDateKey === todayDate.toDateString();
+  const selectedMeals = todayMeals.filter(
+    (meal: any) => meal.logged_at && new Date(meal.logged_at).toDateString() === selectedDateKey
+  );
+  const selectedDayActivities = recentActivities.filter(
+    (activity) => new Date(activity.startTime || activity.createdAt).toDateString() === selectedDateKey
+  );
+
+  const stepsToday = isViewingToday
+    ? (healthConnected ? (healthSummary?.steps || 0) : (userStats?.todaySteps || 0))
+    : selectedDayActivities.reduce((sum, a) => sum + (a.sportType === 'walking' || a.sportType === 'running' ? Math.round((a.distanceKm || 0) * 1300) : 0), 0);
+  const activityCaloriesToday = isViewingToday
+    ? (healthConnected ? (healthSummary?.activeCalories || 0) : (userStats?.todayCalories || 0))
+    : selectedDayActivities.reduce((sum, a) => sum + (Number(a.caloriesBurned) || 0), 0);
+  const movementMinutesToday = selectedDayActivities
     .reduce((total, activity) => total + Math.max(0, Math.round(activity.activeDurationSeconds / 60)), 0);
   const goalLabel = fitnessProfile?.fitnessGoal?.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) || 'Set your goal';
+  const eaten = selectedMeals.reduce((sum, meal) => sum + Math.max(0, Number(meal.calories) || 0), 0);
+  const nutritionTarget = Math.max(1, Number(calorieTarget) || 2000);
+  const remaining = Math.max(0, nutritionTarget - eaten);
+  const eatenProtein = selectedMeals.reduce((sum, meal) => sum + Math.max(0, Number(meal.protein_g ?? meal.proteinG) || 0), 0);
+  const eatenCarbs = selectedMeals.reduce((sum, meal) => sum + Math.max(0, Number(meal.carbs_g ?? meal.carbsG) || 0), 0);
+  const eatenFat = selectedMeals.reduce((sum, meal) => sum + Math.max(0, Number(meal.fat_g ?? meal.fatG) || 0), 0);
+  const carbTarget = Math.max(1, fitnessProfile?.dailyCarbsG || Math.round((nutritionTarget * 0.45) / 4));
+  const fatTarget = Math.max(1, fitnessProfile?.dailyFatG || Math.round((nutritionTarget * 0.25) / 9));
+  const protTarget = Math.max(1, proteinTarget || 140);
 
   const refreshTraining = async () => {
     setTrainingLoading(true);
     setTrainingError('');
     try {
       const result = await BackendApi.getTrainingRecommendation(true);
-      setTrainingRecommendation(result.recommendation);
-    } catch (error: any) {
-      setTrainingError(error?.message || 'Could not refresh your training suggestion.');
+      const remoteRec = result?.recommendation;
+      setTrainingRecommendation(
+        isValidTrainingRecommendation(remoteRec)
+          ? remoteRec
+          : buildFallbackTrainingRecommendation(fitnessProfile)
+      );
+    } catch {
+      setTrainingRecommendation(buildFallbackTrainingRecommendation(fitnessProfile));
     } finally { setTrainingLoading(false); }
   };
 
@@ -160,69 +216,221 @@ export default function DashboardScreen({ navigation }: any) {
     else navigation?.navigate?.('Activity', { initialSport: trainingRecommendation?.activity_type === 'run' ? 'running' : 'walking' });
   };
 
+  const selectedDateObj = new Date(selectedDateKey);
+  const dateEyebrow = (Number.isNaN(selectedDateObj.getTime()) ? todayDate : selectedDateObj).toLocaleDateString('en-US', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).toUpperCase();
+
+  const endOfToday = new Date(todayDate);
+  endOfToday.setHours(23, 59, 59, 999);
+
+  const weekStrip = Array.from({ length: 7 }, (_, idx) => {
+    const d = new Date(todayDate);
+    const currentDay = todayDate.getDay() === 0 ? 6 : todayDate.getDay() - 1;
+    d.setDate(todayDate.getDate() - currentDay + (weekOffset * 7) + idx);
+    return {
+      key: d.toDateString(),
+      letter: ['M', 'T', 'W', 'T', 'F', 'S', 'S'][idx],
+      num: d.getDate(),
+      isToday: d.toDateString() === todayDate.toDateString(),
+      isFuture: d.getTime() > endOfToday.getTime(),
+    };
+  });
+
+  const weekRangeLabel = weekOffset === 0
+    ? 'This Week'
+    : `${new Date(weekStrip[0].key).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${new Date(weekStrip[6].key).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+
+  const toggleSleepCard = async (visible: boolean) => {
+    setSleepCardVisible(visible);
+    await SecureStorage.setItemAsync('avfit_sleep_cycle_hidden', visible ? 'false' : 'true').catch(() => undefined);
+  };
+
+  const selectedDaySleep = sleepRecords.filter((r) => r.dateKey === selectedDateKey);
+  const selectedSleepMinutes = selectedDaySleep.reduce((sum, r) => sum + r.durationMinutes, 0);
+
   return (
-    <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) }]}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 14) }]}>
       <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={Colors.background} />
+      {mode === 'dark' && <AmbientAuroraBackdrop />}
 
-      {/* Top Header Row with AVFIT Logo */}
+      {/* Top Header: Brand + Streak + Community + Avatar */}
       <View style={styles.topHeader}>
-        {/* User Avatar - Tapping opens Profile Edit */}
-        <TouchableOpacity
-          style={styles.avatarContainer}
-          onPress={() => navigation?.navigate?.('ProfileEdit')}
-          activeOpacity={0.8}
-        >
-          <ProfileAvatar userId={userProfile?.id} hasPhoto={userProfile?.hasProfilePhoto} photoUpdatedAt={userProfile?.photoUpdatedAt} emoji={userProfile?.avatarUrl || ''} size={44} />
-        </TouchableOpacity>
+        <AvfitLogo size={32} showWordmark={true} />
 
-        {/* Official AVFIT Brand Logo Badge */}
-        <View style={styles.brandBadgePill}>
-          <AvfitLogo size={42} showWordmark={true} />
+        <View style={styles.headerActions}>
+          <View style={styles.streakPill}>
+            <Flame size={14} color={Colors.accentOrange} fill={Colors.accentOrange} />
+            <Text style={styles.streakNumber}>{streakDays}</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.communityHeaderButton}
+            onPress={() => navigation?.navigate?.('Community')}
+            activeOpacity={0.84}
+            accessibilityRole="button"
+            accessibilityLabel="Open fitness community"
+          >
+            <MessageCircle size={18} color={Colors.textPrimary} strokeWidth={2.2} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.avatarContainer}
+            onPress={() => navigation?.navigate?.('ProfileEdit')}
+            activeOpacity={0.8}
+          >
+            <ProfileAvatar userId={userProfile?.id} hasPhoto={userProfile?.hasProfilePhoto} photoUpdatedAt={userProfile?.photoUpdatedAt} emoji={userProfile?.avatarUrl || ''} size={40} />
+          </TouchableOpacity>
         </View>
-
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: 130 + insets.bottom },
+          { paddingBottom: 112 + insets.bottom },
         ]}
       >
-        {/* A short greeting uses saved profile goals instead of generic text. */}
-        <View style={styles.greetingRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.greetingTitle}>Hey, {userName}</Text>
-            <Text style={styles.greetingSubtitle}>
-              {fitnessProfile ? `${goalLabel} · ${fitnessProfile.fitnessLevel}` : 'Your fitness, at your pace'}
-            </Text>
-          </View>
-          <View style={styles.streakPill}>
-            <Flame size={16} color={Colors.accentOrange} fill={Colors.accentOrange} />
-            <Text style={styles.streakNumber}>{streakDays} Days</Text>
-          </View>
-        </View>
-
-        {/* One simple, profile-based daily activity summary. */}
-        <View style={styles.dailyProgressCard}>
-          <View style={styles.dailyProgressHeader}>
-            <Text style={styles.dailyProgressTitle}>Today&apos;s progress</Text>
-          </View>
-          <View style={styles.activitySummaryRow}>
-            <View style={styles.activityMetricStack}>
-              <ActivityMetric icon={Footprints} label="Steps" value={stepsToday.toLocaleString()} color={Colors.primaryLight} progress={stepsToday / Math.max(1, stepTarget)} styles={styles} />
-              <ActivityMetric icon={PersonStanding} label="Active minutes" value={`${movementMinutesToday}`} suffix="mins" color={Colors.blue} progress={movementMinutesToday / 60} styles={styles} />
-              <ActivityMetric icon={Flame} label="Calories" value={activityCaloriesToday.toLocaleString()} suffix="kcal" color={Colors.lilac} progress={activityCaloriesToday / 500} styles={styles} />
+        {/* Greeting + Date Eyebrow */}
+        <View style={styles.greetingSection}>
+          <Text style={styles.dateEyebrow}>{dateEyebrow}</Text>
+          <View style={styles.greetingRow}>
+            <Text style={styles.greetingTitle} numberOfLines={1}>Hi, {userName}</Text>
+            <View style={styles.goalTagPill}>
+              <Text style={styles.goalTagText} numberOfLines={1}>
+                {fitnessProfile ? goalLabel : 'Daily Focus'}
+              </Text>
             </View>
-            <ActivityHeartRings
-              stepProgress={stepsToday / Math.max(1, stepTarget)}
-              minuteProgress={movementMinutesToday / 60}
-              calorieProgress={activityCaloriesToday / 500}
-            />
           </View>
         </View>
 
-        {!healthConnected && <HealthConnectionsCard hideWhenConnected />}
+        {/* Week Navigation + 7-Day Calendar Strip (Past & Today only) */}
+        <View style={styles.weekNavRow}>
+          <TouchableOpacity
+            style={styles.weekNavBtn}
+            onPress={() => setWeekOffset((w) => w - 1)}
+            activeOpacity={0.75}
+            accessibilityLabel="Previous week"
+          >
+            <ChevronLeft size={16} color={Colors.textPrimary} />
+            <Text style={styles.weekNavText}>Prev Week</Text>
+          </TouchableOpacity>
+          <Text style={styles.weekRangeLabel}>{weekRangeLabel}</Text>
+          <TouchableOpacity
+            style={[styles.weekNavBtn, weekOffset >= 0 && { opacity: 0.35 }]}
+            onPress={() => setWeekOffset((w) => Math.min(0, w + 1))}
+            disabled={weekOffset >= 0}
+            activeOpacity={0.75}
+            accessibilityLabel="Next week"
+          >
+            <Text style={styles.weekNavText}>Next</Text>
+            <ChevronRight size={16} color={Colors.textPrimary} />
+          </TouchableOpacity>
+        </View>
+        <View style={styles.calendarStrip}>
+          {weekStrip.map((day) => {
+            const active = day.key === selectedDateKey;
+            return (
+              <TouchableOpacity
+                key={day.key}
+                style={[
+                  styles.calendarDayCell,
+                  active && styles.calendarDayCellActive,
+                  day.isFuture && { opacity: 0.32 },
+                ]}
+                onPress={() => setSelectedDateKey(day.key)}
+                disabled={day.isFuture}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active, disabled: day.isFuture }}
+              >
+                <Text style={[styles.calendarDayLetter, active && styles.calendarDayLetterActive]}>{day.letter}</Text>
+                <Text style={[styles.calendarDayNum, active && styles.calendarDayNumActive]}>{day.num}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* NOURIQ Calorie & Macro Smoke Glass Card */}
+        <View style={styles.calorieGlassCard}>
+          <View style={styles.calorieCardTopRow}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.cardEyebrow}>CALORIES LEFT</Text>
+              <View style={styles.heroCalorieRow}>
+                <Text style={styles.heroCalorieNum}>{remaining.toLocaleString()}</Text>
+                <Text style={styles.heroCalorieUnit}>kcal</Text>
+              </View>
+              <Text style={styles.calorieSubMeta}>
+                {eaten.toLocaleString()} eaten · Goal {nutritionTarget.toLocaleString()} kcal
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.macroRingWrap}
+              onPress={() => navigation?.navigate?.('FoodScanner')}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Log or scan a meal"
+            >
+              <MacroSummaryRing
+                carbProgress={eatenCarbs / carbTarget}
+                fatProgress={eatenFat / fatTarget}
+                proteinProgress={eatenProtein / protTarget}
+              />
+              <View style={styles.macroRingPlusBtn}>
+                <Plus size={18} color={Colors.navbarActiveIcon} strokeWidth={2.8} />
+              </View>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.macroBarsRow}>
+            <MacroBar label="Carbs" current={Math.round(eatenCarbs)} target={carbTarget} color={Colors.carbs} styles={styles} />
+            <MacroBar label="Fats" current={Math.round(eatenFat)} target={fatTarget} color={eatenFat > fatTarget ? Colors.over : Colors.fats} styles={styles} />
+            <MacroBar label="Proteins" current={Math.round(eatenProtein)} target={protTarget} color={Colors.proteins} styles={styles} />
+          </View>
+
+          <View style={styles.mealFooterRow}>
+            <Text style={styles.mealFooterCount}>
+              {todayMeals.length} {todayMeals.length === 1 ? 'meal' : 'meals'} logged today
+            </Text>
+            <View style={styles.mealFooterPills}>
+              <TouchableOpacity style={styles.glassMiniPill} onPress={() => navigation?.navigate?.('FoodScanner')} activeOpacity={0.82}>
+                <Camera size={13} color={Colors.textPrimary} />
+                <Text style={styles.glassMiniPillText}>Scan</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.glassMiniPill} onPress={() => navigation?.navigate?.('DietPlan')} activeOpacity={0.82}>
+                <Utensils size={13} color={Colors.textPrimary} />
+                <Text style={styles.glassMiniPillText}>Diary</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
+        {/* Featured Aurora Gradient Card: Calories to Burn & Movement */}
+        <AuroraSurface style={styles.auroraBurnCard} borderRadius={Radii.card}>
+          <View style={styles.auroraHeaderRow}>
+            <Text style={styles.auroraEyebrow}>CALORIES TO BURN</Text>
+            <TouchableOpacity onPress={() => navigation?.navigate?.('Achievements')} activeOpacity={0.8}>
+              <Text style={styles.auroraLinkText}>Trophies →</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.auroraBodyRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.auroraHeroNum}>{activityCaloriesToday.toLocaleString()}</Text>
+              <Text style={styles.auroraGoalText}>Goal: 500 kcal burned</Text>
+            </View>
+            <View style={styles.auroraStatsStack}>
+              <View style={styles.auroraStatPill}>
+                <Footprints size={14} color={Colors.onAurora} strokeWidth={2.4} />
+                <Text style={styles.auroraStatText}>Steps {stepsToday.toLocaleString()} / {stepTarget.toLocaleString()}</Text>
+              </View>
+              <View style={styles.auroraStatPill}>
+                <PersonStanding size={14} color={Colors.onAurora} strokeWidth={2.4} />
+                <Text style={styles.auroraStatText}>Active {movementMinutesToday}m</Text>
+              </View>
+            </View>
+          </View>
+        </AuroraSurface>
 
         <AITrainingCoachCard
           recommendation={trainingRecommendation}
@@ -237,78 +445,139 @@ export default function DashboardScreen({ navigation }: any) {
           proteinTarget={proteinTarget}
         />
 
-        {/* Reference-inspired training discovery: concise, tappable session cards and focus areas. */}
-        <View style={styles.discoverSection}>
-          <View style={styles.discoverHeader}>
-            <View>
-              <Text style={styles.discoverEyebrow}>MOVE WITH PURPOSE</Text>
-              <Text style={styles.discoverTitle}>Choose your focus</Text>
+        {/* Quick Start Session & Classic Plans */}
+        <View style={styles.moveSection}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Quick Start</Text>
+            <TouchableOpacity onPress={() => navigation?.navigate?.('Gym')} activeOpacity={0.75}>
+              <Text style={styles.seeAllText}>Classic Plans →</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.moveShortcutRow}>
+            <MoveShortcut icon={PersonStanding} label="Outdoor Run" onPress={() => navigation?.navigate?.('Activity', { initialSport: 'running' })} styles={styles} />
+            <MoveShortcut icon={Footprints} label="Walk" onPress={() => navigation?.navigate?.('Activity', { initialSport: 'walking' })} styles={styles} />
+            <MoveShortcut icon={Dumbbell} label="Workouts" onPress={() => navigation?.navigate?.('Gym')} styles={styles} />
+          </View>
+          <TouchableOpacity
+            style={styles.classicMiniCard}
+            onPress={() => navigation?.navigate?.('Gym')}
+            activeOpacity={0.85}
+          >
+            <View style={styles.classicMiniLeft}>
+              <Text style={styles.classicMiniEyebrow}>CLASSIC PLAN · CUSTOMIZED FOR YOU</Text>
+              <Text style={styles.classicMiniTitle}>Full Body Builder · 28 Days</Text>
+              <Text style={styles.classicMiniSub}>15 mins/day · Daily Challenge & Quick Workouts</Text>
             </View>
-            <TouchableOpacity style={styles.discoverAll} onPress={() => navigation?.navigate?.('Gym')} accessibilityRole="button" accessibilityLabel="Open training">
-              <ArrowUpRight size={18} color={Colors.primary} />
-            </TouchableOpacity>
-          </View>
+            <View style={styles.classicMiniCta}>
+              <Text style={styles.classicMiniCtaText}>Open</Text>
+            </View>
+          </TouchableOpacity>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.focusCarousel}>
-            <TouchableOpacity style={[styles.focusCard, styles.focusStrength]} onPress={() => navigation?.navigate?.('Gym')} activeOpacity={0.84}>
-              <View style={styles.focusCardTop}><View style={styles.focusIcon}><Dumbbell size={19} color={Colors.primary} /></View><Text style={styles.focusArrow}>↗</Text></View>
-              <Text style={styles.focusTitle}>Strength</Text>
-              <Text style={styles.focusCaption}>Build power</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.focusCard, styles.focusRun]} onPress={() => navigation?.navigate?.('Activity', { initialSport: 'running' })} activeOpacity={0.84}>
-              <View style={styles.focusCardTop}><View style={styles.focusIcon}><PersonStanding size={20} color={Colors.primary} /></View><Text style={styles.focusArrow}>↗</Text></View>
-              <Text style={styles.focusTitle}>Run</Text>
-              <Text style={styles.focusCaption}>Find your pace</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.focusCard, styles.focusWalk]} onPress={() => navigation?.navigate?.('Activity', { initialSport: 'walking' })} activeOpacity={0.84}>
-              <View style={styles.focusCardTop}><View style={styles.focusIcon}><Footprints size={19} color={Colors.primary} /></View><Text style={styles.focusArrow}>↗</Text></View>
-              <Text style={styles.focusTitle}>Walk</Text>
-              <Text style={styles.focusCaption}>Easy movement</Text>
-            </TouchableOpacity>
-          </ScrollView>
-
-          <Text style={styles.focusAreasLabel}>BODY FOCUS</Text>
-          <View style={styles.bodyFocusRow}>
-            {['Chest', 'Back', 'Legs', 'Core'].map((area) => (
-              <TouchableOpacity key={area} style={styles.bodyFocusPill} onPress={() => navigation?.navigate?.('Gym')} activeOpacity={0.8}>
-                <Text style={styles.bodyFocusText}>{area}</Text>
+          {/* Night Sleep Cycle Card (Tracks only when phone is idle at night) */}
+          {sleepCardVisible ? (
+            <TouchableOpacity
+              style={styles.classicMiniCard}
+              onPress={() => setSleepModalOpen(true)}
+              activeOpacity={0.85}
+            >
+              <View style={styles.wearableIconBox}>
+                <Moon size={19} color={Colors.lilac} />
+              </View>
+              <View style={[styles.classicMiniLeft, { marginLeft: 10 }]}>
+                <Text style={styles.classicMiniEyebrow}>NIGHT SLEEP TRACKING (IDLE PHONE)</Text>
+                <Text style={styles.classicMiniTitle}>
+                  {selectedSleepMinutes > 0
+                    ? `${SleepTrackerService.formatDuration(selectedSleepMinutes)} Slept`
+                    : 'Night Sleep Cycle'}
+                </Text>
+                <Text style={styles.classicMiniSub}>
+                  {selectedSleepMinutes > 0
+                    ? 'Recorded automatically while phone was inactive'
+                    : 'Records separately when phone is idle overnight'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => void toggleSleepCard(false)}
+                style={styles.sleepCloseBtn}
+                accessibilityLabel="Remove night sleep cycle card"
+              >
+                <X size={15} color={Colors.textSecondary} />
               </TouchableOpacity>
-            ))}
-          </View>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              onPress={() => void toggleSleepCard(true)}
+              style={styles.restoreSleepBtn}
+              activeOpacity={0.75}
+            >
+              <Moon size={13} color={Colors.textSecondary} />
+              <Text style={styles.restoreSleepText}>Show Night Sleep Cycle</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
-        {/* Simple shortcuts keep the main tools easy to reach without a long goals list. */}
-        <View style={styles.quickActionsRow}>
-          <TouchableOpacity style={styles.quickActionButton} onPress={() => navigation?.navigate?.('FoodScanner')} activeOpacity={0.82}>
-            <View style={styles.quickActionIcon}><Camera size={19} color={Colors.primary} /></View>
-            <Text style={styles.quickActionLabel}>Scan a meal</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.quickActionButton} onPress={() => navigation?.navigate?.('DietPlan')} activeOpacity={0.82}>
-            <View style={styles.quickActionIcon}><Flame size={19} color={Colors.accentOrange} /></View>
-            <Text style={styles.quickActionLabel}>Diet plan</Text>
-          </TouchableOpacity>
-        </View>
-
-        <TouchableOpacity style={styles.communityRow} onPress={() => navigation?.navigate?.('Community')} activeOpacity={0.82}>
-          <View style={styles.communityIcon}><Users size={20} color={Colors.accentOrange} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.communityTitle}>Fitness community</Text>
-            <Text style={styles.communitySubtitle}>Share progress and cheer on other athletes</Text>
+        {/* Dedicated Sleep Records Modal */}
+        <Modal
+          visible={sleepModalOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setSleepModalOpen(false)}
+          statusBarTranslucent
+        >
+          <View style={styles.wearableBackdrop}>
+            <View style={[styles.wearableSheet, { paddingBottom: Math.max(insets.bottom + 18, 24) }]}>
+              <View style={styles.wearableHeader}>
+                <Text style={styles.wearableTitle}>Night Sleep History</Text>
+                <TouchableOpacity onPress={() => setSleepModalOpen(false)} style={styles.sleepCloseBtn}>
+                  <X size={18} color={Colors.textPrimary} />
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.wearableDesc}>
+                Sleep sessions are recorded automatically and stored separately whenever your phone remains inactive for 3+ hours overnight.
+              </Text>
+              {sleepRecords.length === 0 ? (
+                <View style={styles.wearableOptionBtn}>
+                  <Moon size={20} color={Colors.lilac} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.wearableOptionTitle}>No sleep sessions recorded yet</Text>
+                    <Text style={styles.wearableOptionSub}>
+                      Leave your phone idle overnight and your sleep cycle will appear here.
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
+                  {sleepRecords.map((rec) => (
+                    <View key={rec.id} style={styles.wearableOptionBtn}>
+                      <Moon size={18} color={Colors.lilac} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.wearableOptionTitle}>
+                          {SleepTrackerService.formatDuration(rec.durationMinutes)}
+                        </Text>
+                        <Text style={styles.wearableOptionSub}>
+                          {new Date(rec.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} –{' '}
+                          {new Date(rec.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {rec.dateKey}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
           </View>
-          <ChevronRight size={19} color={Colors.textSecondary} />
-        </TouchableOpacity>
+        </Modal>
 
         {/* Recent activities are shown only when the user has saved sessions. */}
         {!isNewUser && (
           <View style={styles.recentSection}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Your Recent Activities</Text>
+              <Text style={styles.sectionTitle}>{isViewingToday ? 'Recent Activity' : `Workouts · ${selectedDateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}</Text>
               <TouchableOpacity onPress={() => navigation?.navigate?.('Record')}>
                 <Text style={styles.seeAllText}>+ Record New</Text>
               </TouchableOpacity>
             </View>
 
-            {recentActivities.slice(0, 1).map((act) => (
+            {(isViewingToday ? recentActivities : selectedDayActivities).slice(0, 3).map((act) => (
               <TouchableOpacity
                 key={act.id}
                 style={styles.activityItemCard}
@@ -318,12 +587,12 @@ export default function DashboardScreen({ navigation }: any) {
                 <View style={styles.activityItemIcon}>
                   {(() => {
                     const ActivityIcon: LucideIcon = act.sportType === 'cycling' ? Bike : act.sportType === 'weight_training' ? Dumbbell : act.sportType === 'hiking' ? Mountain : act.sportType === 'walking' ? Footprints : PersonStanding;
-                    return <ActivityIcon size={20} color={Colors.primary} />;
+                    return <ActivityIcon size={19} color={Colors.primaryLight} />;
                   })()}
                 </View>
                 <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={styles.activityItemTitle}>{act.title}</Text>
-                  <Text style={styles.activityItemMeta}>
+                  <Text style={styles.activityItemTitle} numberOfLines={1}>{act.title}</Text>
+                  <Text style={styles.activityItemMeta} numberOfLines={1}>
                     {act.distanceKm > 0 ? `${act.distanceKm.toFixed(2)} km • ` : ''}
                     {Math.round(act.activeDurationSeconds / 60)} min • {act.caloriesBurned} kcal
                   </Text>
@@ -340,45 +609,152 @@ export default function DashboardScreen({ navigation }: any) {
   );
 }
 
-function ActivityMetric({ icon: Icon, label, value, suffix, color, progress, styles }: {
-  icon: LucideIcon;
+function isValidTrainingRecommendation(rec: any): rec is Record<string, any> {
+  if (!rec || typeof rec !== 'object') return false;
+  const headline = String(rec.headline || '').trim();
+  const summary = String(rec.summary || '').trim();
+  if (!headline) return false;
+  if (/gemini|api.?key|not configured|connect with|unavailable/i.test(`${headline} ${summary}`)) {
+    return false;
+  }
+  return true;
+}
+
+function buildFallbackTrainingRecommendation(profile: FitnessProfile | null): Record<string, any> {
+  const goal = profile?.fitnessGoal || 'general_fitness';
+  const duration = profile?.preferredWorkoutDurationMin || 30;
+  const level = profile?.fitnessLevel || 'beginner';
+  const intensity = level === 'advanced' ? 'high' : level === 'intermediate' ? 'moderate' : 'steady';
+
+  if (goal === 'weight_loss' || goal === 'endurance') {
+    return {
+      headline: goal === 'weight_loss' ? 'Fat-Burn Brisk Run & Core' : 'Endurance Pace Builder',
+      activity_type: 'run',
+      duration_minutes: duration,
+      intensity,
+      reason: `Tailored to your ${goal.replace(/_/g, ' ')} goal at a ${level} pace to maximize steady calorie burn.`,
+      workout: [
+        '5 min brisk warm-up walk',
+        `${Math.max(15, duration - 10)} min steady-pace run`,
+        '3 x 45s plank & mountain climbers',
+        '5 min cool-down walk & stretch',
+      ],
+      tomorrow: 'Active recovery walk + mobility flow',
+      nutrition_note: 'Pair post-workout with 25–35g lean protein and hydration.',
+    };
+  }
+
+  if (goal === 'muscle_gain') {
+    return {
+      headline: 'Full-Body Strength Builder',
+      activity_type: 'strength',
+      duration_minutes: duration,
+      intensity,
+      reason: `Focused compound movements matched to your ${level} strength profile.`,
+      workout: [
+        'Goblet Squats — 3 sets x 12 reps',
+        'Push-Ups or Chest Press — 3 sets x 10 reps',
+        'Bent-Over Rows — 3 sets x 12 reps',
+        'Plank Hold — 3 sets x 45 sec',
+      ],
+      tomorrow: 'Light 20 min recovery walk',
+      nutrition_note: `Aim for ${profile?.dailyProteinG || 140}g daily protein to support muscle repair.`,
+    };
+  }
+
+  return {
+    headline: 'Balanced Cardio & Mobility',
+    activity_type: 'walk',
+    duration_minutes: duration,
+    intensity,
+    reason: `A sustainable ${duration}-minute session aligned with your daily activity target.`,
+    workout: [
+      `${duration} min brisk outdoor walk`,
+      '10 bodyweight squats & lunges',
+      '5 min hip & shoulder mobility',
+    ],
+    tomorrow: 'Full-body bodyweight circuit',
+    nutrition_note: 'Stay consistent with balanced carbs, healthy fats, and protein.',
+  };
+}
+
+function MacroBar({
+  label,
+  current,
+  target,
+  color,
+  styles,
+}: {
   label: string;
-  value: string;
-  suffix?: string;
+  current: number;
+  target: number;
   color: string;
-  progress: number;
   styles: Record<string, any>;
 }) {
+  const pct = Math.min(100, Math.round((current / Math.max(1, target)) * 100));
   return (
-    <View style={styles.activityMetric}>
-      <View style={[styles.activityMetricIcon, { backgroundColor: color }]}><Icon size={17} color="#FFFFFF" strokeWidth={2.4} /></View>
-      <View style={styles.activityMetricCopy}>
-        <Text style={styles.activityMetricLabel}>{label}</Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={styles.activityMetricValue}>{value}<Text style={styles.activityMetricSuffix}>{suffix ? ` ${suffix}` : ''}</Text></Text>
-        <View style={styles.activityTrack}><View style={[styles.activityTrackFill, { width: `${Math.max(0, Math.min(progress, 1)) * 100}%`, backgroundColor: color }]} /></View>
+    <View style={styles.macroBarCol}>
+      <Text style={styles.macroBarLabel}>{label}</Text>
+      <View style={styles.macroBarTrack}>
+        <View style={[styles.macroBarFill, { width: `${pct}%`, backgroundColor: color }]} />
       </View>
+      <Text style={styles.macroBarNumbers} numberOfLines={1}>
+        {current}
+        <Text style={styles.macroBarTarget}>/{target} g</Text>
+      </Text>
     </View>
   );
 }
 
-function ActivityHeartRings({ stepProgress, minuteProgress, calorieProgress }: { stepProgress: number; minuteProgress: number; calorieProgress: number }) {
+function MacroSummaryRing({
+  carbProgress,
+  fatProgress,
+  proteinProgress,
+}: {
+  carbProgress: number;
+  fatProgress: number;
+  proteinProgress: number;
+}) {
   const rings = [
-    { radius: 44, progress: stepProgress, color: Colors.primaryLight },
-    { radius: 33, progress: minuteProgress, color: Colors.blue },
-    { radius: 22, progress: calorieProgress, color: Colors.lilac },
+    { radius: 34, progress: carbProgress, color: Colors.carbs },
+    { radius: 26, progress: fatProgress, color: Colors.fats },
+    { radius: 18, progress: proteinProgress, color: Colors.proteins },
   ];
-  return <View style={{ width: 104, height: 104, alignItems: 'center', justifyContent: 'center' }}>
-    <Svg width={104} height={104} viewBox="0 0 100 100">
+  return (
+    <Svg width={80} height={80} viewBox="0 0 80 80">
       {rings.map((ring) => {
         const circumference = 2 * Math.PI * ring.radius;
-        const progress = Math.max(0, Math.min(1, ring.progress));
-        return <React.Fragment key={ring.color}>
-          <Circle cx="50" cy="50" r={ring.radius} fill="none" stroke={ring.color} strokeOpacity={0.17} strokeWidth="7" />
-          <Circle cx="50" cy="50" r={ring.radius} fill="none" stroke={ring.color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${circumference * progress} ${circumference}`} rotation={-90} originX="50" originY="50" />
-        </React.Fragment>;
+        const p = Math.max(0.06, Math.min(1, ring.progress));
+        return (
+          <React.Fragment key={ring.color}>
+            <Circle cx="40" cy="40" r={ring.radius} fill="none" stroke={ring.color} strokeOpacity={0.18} strokeWidth="5" />
+            <Circle
+              cx="40"
+              cy="40"
+              r={ring.radius}
+              fill="none"
+              stroke={ring.color}
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeDasharray={`${circumference * p} ${circumference}`}
+              rotation={-90}
+              originX="40"
+              originY="40"
+            />
+          </React.Fragment>
+        );
       })}
     </Svg>
-  </View>;
+  );
+}
+
+function MoveShortcut({ icon: Icon, label, onPress, styles }: { icon: LucideIcon; label: string; onPress: () => void; styles: Record<string, any> }) {
+  return (
+    <TouchableOpacity style={styles.moveShortcut} onPress={onPress} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`Start ${label}`}>
+      <View style={styles.moveShortcutIcon}><Icon size={20} color={Colors.primaryLight} strokeWidth={2.3} /></View>
+      <Text style={styles.moveShortcutLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{label}</Text>
+    </TouchableOpacity>
+  );
 }
 
 const createStyles = () => ({
@@ -390,270 +766,374 @@ const createStyles = () => ({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 8,
+    paddingHorizontal: Spacing.screenX,
+    paddingVertical: Spacing.xs,
   },
   avatarContainer: {
-    width: 44,
-    height: 44,
-  },
-  avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-  },
-  avatarEmoji: {
-    fontSize: 20,
-  },
-  brandBadgePill: {
-    backgroundColor: Colors.surface,
-    paddingVertical: 5,
-    paddingHorizontal: 12,
+    width: 40,
+    height: 40,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    elevation: 1,
+    overflow: 'hidden',
   },
-  circleActionButton: {
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  communityHeaderButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-  },
-  greetingRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 4,
-    marginBottom: 16,
-  },
-  greetingTitle: {
-    fontSize: 27,
-    fontWeight: '900',
-    color: Colors.textPrimary,
-    letterSpacing: -0.3,
-  },
-  greetingSubtitle: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-    marginTop: 2,
   },
   streakPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.primarySoft,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
     paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
+    paddingHorizontal: 10,
+    borderRadius: Radii.pill,
     gap: 4,
   },
   streakNumber: {
     fontSize: 12,
     fontWeight: '800',
-    color: Colors.accentOrange,
+    color: Colors.textPrimary,
   },
-  dailyProgressCard: { backgroundColor: Colors.surface, borderRadius: 25, padding: 18, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: 18, shadowColor: '#000000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 3 },
-  dailyProgressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 11 },
-  dailyProgressTitle: { color: Colors.textPrimary, fontSize: 19, fontWeight: '900', letterSpacing: -0.35 },
-  activitySummaryRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  activityMetricStack: { flex: 1, gap: 10, borderLeftWidth: 1, borderLeftColor: Colors.borderSubtle, paddingLeft: 14 },
-  activityMetric: { minHeight: 43, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  activityMetricIcon: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
-  activityMetricCopy: { flex: 1, minWidth: 0 },
-  activityMetricLabel: { color: Colors.textSecondary, fontSize: 11, fontWeight: '700' },
-  activityMetricValue: { color: Colors.textPrimary, fontSize: 16, fontWeight: '900', lineHeight: 19 },
-  activityMetricSuffix: { color: Colors.textSecondary, fontSize: 11, fontWeight: '700' },
-  activityTrack: { height: 3, marginTop: 3, borderRadius: 2, backgroundColor: Colors.backgroundLight, overflow: 'hidden' },
-  activityTrackFill: { height: '100%', borderRadius: 2 },
-  trainingPlanCard: { backgroundColor: Colors.surface, borderRadius: 22, padding: 17, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: 16 },
-  trainingPlanHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  trainingPlanTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  trainingPlanIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primarySoft },
-  trainingPlanTitle: { color: Colors.textPrimary, fontSize: 16, fontWeight: '900' },
-  trainingPlanSubtitle: { color: Colors.textSecondary, fontSize: 11, marginTop: 2 },
-  trainingRefresh: { padding: 8 },
-  trainingPlanHeadline: { color: Colors.textPrimary, fontSize: 18, fontWeight: '900', marginBottom: 9 },
-  trainingMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  trainingMetaPill: { overflow: 'hidden', color: Colors.primary, backgroundColor: Colors.primarySoft, borderRadius: 9, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '900' },
-  trainingMetaText: { color: Colors.textSecondary, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' },
-  trainingPlanBody: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: 8 },
-  trainingWorkoutList: { marginVertical: 2, marginBottom: 8 },
-  trainingWorkoutLine: { color: Colors.textPrimary, fontSize: 12, lineHeight: 19 },
-  trainingStrong: { fontWeight: '900', color: Colors.textPrimary },
-  trainingNutritionNote: { color: Colors.primary, fontSize: 12, lineHeight: 18, fontWeight: '700', marginTop: 3 },
-  trainingRoadmap: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.borderSubtle, marginTop: 12, paddingTop: 12 },
-  trainingRoadmapTitle: { color: Colors.textPrimary, fontSize: 13, fontWeight: '900', marginBottom: 6 },
-  trainingRoadmapMilestone: { color: Colors.textSecondary, fontSize: 11, lineHeight: 17 },
-  trainingStartButton: { minHeight: 43, borderRadius: 14, marginTop: 13, backgroundColor: Colors.primary, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  trainingStartText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
-  discoverSection: { marginBottom: 18 },
-  discoverHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  discoverEyebrow: { color: Colors.primary, fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
-  discoverTitle: { color: Colors.textPrimary, fontSize: 20, fontWeight: '900', letterSpacing: -0.35, marginTop: 3 },
-  discoverAll: { width: 38, height: 38, borderRadius: 14, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.borderSubtle, alignItems: 'center', justifyContent: 'center' },
-  focusCarousel: { gap: 10, paddingRight: 2 },
-  focusCard: { width: 145, minHeight: 132, borderRadius: 21, padding: 14, borderWidth: 1, borderColor: Colors.borderSubtle, justifyContent: 'space-between' },
-  focusStrength: { backgroundColor: Colors.surface },
-  focusRun: { backgroundColor: Colors.surfaceWarm },
-  focusWalk: { backgroundColor: Colors.primarySoft },
-  focusCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  focusIcon: { width: 38, height: 38, borderRadius: 14, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
-  focusArrow: { color: Colors.primary, fontSize: 18, fontWeight: '900' },
-  focusTitle: { color: Colors.textPrimary, fontSize: 17, fontWeight: '900', marginTop: 12 },
-  focusCaption: { color: Colors.textSecondary, fontSize: 11, fontWeight: '700', marginTop: 2 },
-  focusAreasLabel: { color: Colors.textMuted, fontSize: 9, fontWeight: '900', letterSpacing: 1, marginTop: 14, marginBottom: 8 },
-  bodyFocusRow: { flexDirection: 'row', gap: 8 },
-  bodyFocusPill: { flex: 1, minHeight: 36, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, borderColor: Colors.borderSubtle, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
-  bodyFocusText: { color: Colors.textPrimary, fontSize: 11, fontWeight: '800' },
-  nutritionEngineCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 21,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
+  scrollContent: {
+    paddingHorizontal: Spacing.screenX,
+    paddingTop: Spacing.xs,
+  },
+  greetingSection: {
+    marginTop: 6,
     marginBottom: 14,
   },
-  nutritionEngineHeader: {
+  dateEyebrow: {
+    ...Typography.dotoEyebrow,
+    color: Colors.textMuted,
+    marginBottom: 4,
+  },
+  greetingRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  engineTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: Colors.textPrimary,
-  },
-  nutritionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  engineVal: {
-    fontSize: 23,
-    fontWeight: '900',
-    color: Colors.primary,
-  },
-  engineSub: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  nutritionPillBadge: {
-    backgroundColor: Colors.primarySoft,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-  },
-  nutritionPillText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.primary,
-  },
-  quickActionsRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 16,
-  },
-  quickActionButton: {
-    flex: 1,
-    minHeight: 68,
-    flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 14,
-    borderRadius: 17,
+  },
+  greetingTitle: {
+    ...Typography.screenTitle,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  goalTagPill: {
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: Radii.pill,
+    maxWidth: 145,
   },
-  quickActionIcon: {
-    width: 38,
-    height: 38,
+  goalTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  calendarStrip: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.cardGap,
+    paddingHorizontal: 2,
+  },
+  calendarDayCell: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
-    backgroundColor: Colors.primarySoft,
+    width: 42,
+    paddingVertical: 8,
+    borderRadius: 20,
+    gap: 3,
   },
-  quickActionLabel: {
-    flex: 1,
-    fontSize: 14,
+  calendarDayCellActive: {
+    backgroundColor: Colors.navbarActiveBadge,
+  },
+  calendarDayLetter: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textMuted,
+  },
+  calendarDayLetterActive: {
+    color: Colors.navbarActiveIcon,
+  },
+  calendarDayNum: {
+    fontSize: 13,
     fontWeight: '800',
-    color: Colors.textPrimary,
+    color: Colors.textSecondary,
   },
-  communityRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 76, paddingHorizontal: 14, marginBottom: 18, borderRadius: 21, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.borderSubtle },
-  communityIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.surfaceWarm, alignItems: 'center', justifyContent: 'center' },
-  communityCard: {
+  calendarDayNumActive: {
+    color: Colors.navbarActiveIcon,
+  },
+  calorieGlassCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radii.card,
+    padding: Spacing.cardPad,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+    marginBottom: Spacing.cardGap,
+  },
+  calorieCardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    marginBottom: 16,
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  communityIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: Colors.primarySoft,
+  cardEyebrow: {
+    ...Typography.dotoEyebrow,
+    color: Colors.textMuted,
+    marginBottom: 4,
+  },
+  heroCalorieRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+  },
+  heroCalorieNum: {
+    ...Typography.heroNumber,
+    color: Colors.textPrimary,
+  },
+  heroCalorieUnit: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  calorieSubMeta: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 4,
+  },
+  macroRingWrap: {
+    width: 80,
+    height: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  macroRingPlusBtn: {
+    position: 'absolute',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: Colors.navbarActiveBadge,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  communityTitle: {
-    fontSize: 14,
+  macroBarsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderSubtle,
+  },
+  macroBarCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  macroBarLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    marginBottom: 6,
+  },
+  macroBarTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.border,
+    overflow: 'hidden',
+    marginBottom: 6,
+  },
+  macroBarFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  macroBarNumbers: {
+    fontSize: 12,
     fontWeight: '800',
     color: Colors.textPrimary,
   },
-  communitySubtitle: {
+  macroBarTarget: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textMuted,
+  },
+  mealFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderSubtle,
+  },
+  mealFooterCount: {
     fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  mealFooterPills: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  glassMiniPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.surfaceWarm,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+  },
+  glassMiniPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  auroraBurnCard: {
+    padding: Spacing.cardPad,
+    marginBottom: Spacing.cardGap,
+  },
+  auroraHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  auroraEyebrow: {
+    ...Typography.dotoEyebrow,
+    color: Colors.onAurora,
+  },
+  auroraLinkText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: Colors.onAurora,
+  },
+  auroraBodyRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  auroraHeroNum: {
+    fontSize: 38,
+    lineHeight: 42,
+    fontWeight: '800',
+    color: Colors.onAurora,
+    letterSpacing: -1,
+  },
+  auroraGoalText: {
+    fontSize: 12,
+    fontWeight: '700',
     color: Colors.textSecondary,
     marginTop: 2,
   },
-  newWorkoutCallout: {
+  auroraStatsStack: {
+    gap: 6,
+    alignItems: 'flex-end',
+  },
+  auroraStatPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.primary,
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 18,
+    gap: 6,
+    backgroundColor: 'rgba(124, 98, 184, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+  },
+  auroraStatText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: Colors.onAurora,
+  },
+  moveSection: {
+    marginBottom: Spacing.cardGap,
+  },
+  moveShortcutRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  classicMiniCard: {
+    marginTop: 12,
+    backgroundColor: Colors.surface,
+    borderRadius: 20,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
   },
-  calloutIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  classicMiniLeft: { flex: 1 },
+  classicMiniEyebrow: { color: Colors.primaryLight, fontSize: 10, fontWeight: '800', letterSpacing: 0.7 },
+  classicMiniTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '800', marginTop: 2 },
+  classicMiniSub: { color: Colors.textSecondary, fontSize: 12, marginTop: 2 },
+  classicMiniCta: { backgroundColor: Colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  classicMiniCtaText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  weekNavRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  weekNavBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
+  weekNavText: { color: Colors.textPrimary, fontSize: 11, fontWeight: '700' },
+  weekRangeLabel: { color: Colors.textSecondary, fontSize: 12, fontWeight: '700' },
+  wearableIconBox: { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
+  sleepCloseBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: Colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
+  restoreSleepBtn: { marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8 },
+  restoreSleepText: { color: Colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  wearableBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.65)' },
+  wearableSheet: { backgroundColor: Colors.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, borderTopWidth: 1, borderColor: Colors.border },
+  wearableHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  wearableTitle: { color: Colors.textPrimary, fontSize: 18, fontWeight: '800' },
+  wearableDesc: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: 16 },
+  wearableOptionBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.surfaceMuted, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: Colors.border, marginBottom: 10 },
+  wearableOptionTitle: { color: Colors.textPrimary, fontSize: 14, fontWeight: '800' },
+  wearableOptionSub: { color: Colors.textSecondary, fontSize: 12, marginTop: 2 },
+  moveShortcut: {
+    flex: 1,
+    minHeight: 82,
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: Radii.lg,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+  },
+  moveShortcutIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    backgroundColor: Colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  calloutTitle: {
-    fontSize: 16,
+  moveShortcutLabel: {
+    color: Colors.textPrimary,
+    fontSize: 12,
     fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  calloutSub: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.85)',
-    marginTop: 2,
-    lineHeight: 19,
+    textAlign: 'center',
   },
   recentSection: {
-    marginBottom: 16,
+    marginBottom: Spacing.md,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -662,95 +1142,45 @@ const createStyles = () => ({
     marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: '800',
+    ...Typography.sectionTitle,
     color: Colors.textPrimary,
   },
   seeAllText: {
     fontSize: 12.5,
-    fontWeight: '800',
-    color: Colors.primary,
+    fontWeight: '700',
+    color: Colors.primaryLight,
   },
   activityItemCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface,
-    borderRadius: 16,
-    padding: 12,
+    borderRadius: Radii.lg,
+    padding: 14,
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
     marginBottom: 8,
   },
   activityItemIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.surfaceWarm,
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: Colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   activityItemTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '800',
     color: Colors.textPrimary,
   },
   activityItemMeta: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: Colors.textSecondary,
     marginTop: 2,
   },
   activityItemDate: {
     fontSize: 12,
     fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  goalCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    marginBottom: 8,
-  },
-  goalIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  goalTitle: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: Colors.textPrimary,
-  },
-  goalMeta: {
-    fontSize: 12.5,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  statusProgressPill: {
-    backgroundColor: Colors.primarySoft,
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  statusProgressText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: Colors.primary,
-  },
-  statusCompletedPill: {
-    backgroundColor: Colors.primarySoft,
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  statusCompletedText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: Colors.accentOrange,
+    color: Colors.textMuted,
   },
 });

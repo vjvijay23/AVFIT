@@ -548,7 +548,7 @@ export default function ProfileEditScreen({ navigation, onLoggedOut }: ProfileEd
             <View style={styles.half}>
               <Text style={styles.label}>Height (cm)</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { fontSize: 13, minHeight: 46 }]}
                 value={heightCm}
                 onChangeText={(value) => { setHeightCm(value); markEdited(); }}
                 keyboardType="numeric"
@@ -557,7 +557,7 @@ export default function ProfileEditScreen({ navigation, onLoggedOut }: ProfileEd
             <View style={styles.half}>
               <Text style={styles.label}>Weight (kg)</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { fontSize: 13, minHeight: 46 }]}
                 value={weightKg}
                 onChangeText={(value) => { setWeightKg(value); markEdited(); }}
                 keyboardType="numeric"
@@ -664,7 +664,7 @@ export default function ProfileEditScreen({ navigation, onLoggedOut }: ProfileEd
           </View>
           {dietaryPreference === 'other' && (
             <TextInput
-              style={styles.input}
+              style={[styles.input, { fontSize: 13, minHeight: 46 }]}
               value={dietaryPreferenceOther}
               onChangeText={(value) => { setDietaryPreferenceOther(value); markEdited(); }}
               placeholder="Describe your dietary preference"
@@ -696,10 +696,11 @@ export default function ProfileEditScreen({ navigation, onLoggedOut }: ProfileEd
           </View>
           {allergies.includes('other') && (
             <TextInput
-              style={styles.input}
+              style={[styles.input, { fontSize: 13, minHeight: 46 }]}
               value={customAllergiesAndRestrictions}
               onChangeText={(value) => { setCustomAllergiesAndRestrictions(value); markEdited(); }}
-              placeholder="Add other food allergies or restrictions"
+              placeholder="Other allergies (e.g. sesame, shellfish)"
+              placeholderTextColor={Colors.textMuted}
               maxLength={500}
             />
           )}
@@ -778,10 +779,10 @@ const createStyles = () => ({
     alignItems: 'center',
   },
   topBar: {
-    paddingTop: Platform.OS === 'ios' ? 52 : 36,
+    paddingTop: 12,
     paddingHorizontal: 20,
     paddingBottom: 14,
-    backgroundColor: '#0D1824',
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderSubtle,
     flexDirection: 'row',
@@ -868,7 +869,7 @@ const createStyles = () => ({
     marginTop: 2,
   },
   card: {
-    backgroundColor: '#0D1824',
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 20,
     borderWidth: 1,
@@ -1002,7 +1003,9 @@ const createStyles = () => ({
     width: 44,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#203846',
+    backgroundColor: Colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: Colors.border,
     padding: 2,
     justifyContent: 'center',
   },
@@ -1013,7 +1016,7 @@ const createStyles = () => ({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: '#0D1824',
+    backgroundColor: '#FFFFFF',
   },
   toggleThumbActive: {
     alignSelf: 'flex-end',

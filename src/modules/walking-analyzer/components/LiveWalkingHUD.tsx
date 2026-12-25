@@ -27,7 +27,7 @@ interface LiveWalkingHUDProps {
   onFinish: () => void;
 }
 
-const STRAVA_ORANGE = '#2DF461';
+const AVFIT_GREEN = '#20A36D';
 
 export const LiveWalkingHUD: React.FC<LiveWalkingHUDProps> = ({
   status,
@@ -211,7 +211,7 @@ const createStyles = () => ({
     marginRight: 6,
   },
   pulseActive: {
-    backgroundColor: STRAVA_ORANGE,
+    backgroundColor: AVFIT_GREEN,
   },
   pulsePaused: {
     backgroundColor: '#EAB308',
@@ -240,7 +240,7 @@ const createStyles = () => ({
     marginRight: 5,
   },
   accuracyGood: {
-    backgroundColor: '#00D7C2',
+    backgroundColor: '#087F55',
   },
   accuracyFair: {
     backgroundColor: '#F59E0B',
@@ -321,14 +321,14 @@ const createStyles = () => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: STRAVA_ORANGE,
+    shadowColor: AVFIT_GREEN,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 4,
   },
   startButton: {
-    backgroundColor: STRAVA_ORANGE,
+    backgroundColor: AVFIT_GREEN,
   },
   startingButton: {
     backgroundColor: '#94A3B8',
@@ -365,7 +365,7 @@ const createStyles = () => ({
     elevation: 3,
   },
   resumeButton: {
-    backgroundColor: '#00D7C2',
+    backgroundColor: '#087F55',
   },
   finishButton: {
     backgroundColor: '#050B16',

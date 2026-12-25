@@ -39,6 +39,10 @@ Thumbs.db
 # Local build artifacts and generated test outputs
 *.apk
 *.aab
+outputs/
+.codex-build/
+privacy-policy/.netlify/
+*.aab
 .codex-build/
 android/.codex-build/
 android/android/

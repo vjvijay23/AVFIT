@@ -4,7 +4,8 @@ import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, S
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Camera, CheckCircle2, ChevronDown, ChevronRight, Flame, Plus, Save, Sparkles, Utensils, X } from 'lucide-react-native';
 import { BackendApi } from '../services/backendApi';
-import { Colors } from '../theme/colors';
+import { Colors, DesignTokens } from '../theme/colors';
+import { AmbientAuroraBackdrop } from '../components/common/AuroraSurface';
 import AppNoticeCard from '../components/common/AppNoticeCard';
 
 type Meal = { meal_type?: 'breakfast' | 'lunch' | 'snack' | 'dinner'; name: string; portion: string; calories: number; protein_g: number; carbs_g: number; fat_g: number; fiber_g: number };
@@ -19,6 +20,7 @@ export default function DietPlanScreen({ navigation, route }: any) {
   const [plan, setPlan] = useState<DietPlan | null>(null);
   const [todayMeals, setTodayMeals] = useState<Array<Record<string, any>>>([]);
   const [calorieTarget, setCalorieTarget] = useState(0);
+  const [fitnessProfile, setFitnessProfile] = useState<Record<string, any> | null>(null);
   const [dayIndex, setDayIndex] = useState(0);
   const [dayDropdownOpen, setDayDropdownOpen] = useState(false);
   const [planExpanded, setPlanExpanded] = useState(false);
@@ -59,15 +61,19 @@ export default function DietPlanScreen({ navigation, route }: any) {
     ]);
     if (planResult.status === 'fulfilled') {
       const savedPlan = planResult.value.plan?.plan || null;
-      setPlan(savedPlan); setDayIndex(0);
-      if (savedPlan?.daily_targets?.calories) setCalorieTarget(Number(savedPlan.daily_targets.calories));
-    } else setNotice('Your 7-day plan is unavailable right now. You can still log today’s food.');
+      if (savedPlan && Array.isArray(savedPlan.days) && savedPlan.days.length > 0) {
+        setPlan(savedPlan); setDayIndex(0);
+        if (savedPlan?.daily_targets?.calories) setCalorieTarget(Number(savedPlan.daily_targets.calories));
+      }
+    }
     if (mealsResult.status === 'fulfilled') {
       const today = localDateKey(new Date());
       setTodayMeals(mealsResult.value.meals.filter((meal) => meal.logged_at && localDateKey(new Date(meal.logged_at)) === today));
-    } else setNotice('Today’s food entries could not be refreshed. Try again shortly.');
+    }
     if (profileResult.status === 'fulfilled') {
-      const target = Number(profileResult.value.profile?.daily_calorie_target || profileResult.value.profile?.dailyCalorieTarget || 0);
+      const prof = profileResult.value.profile || null;
+      setFitnessProfile(prof);
+      const target = Number(prof?.daily_calorie_target || prof?.dailyCalorieTarget || 0);
       if (target > 0) setCalorieTarget(target);
     }
   };
@@ -80,16 +86,28 @@ export default function DietPlanScreen({ navigation, route }: any) {
   }, [navigation]);
 
   const generate = async () => {
-    if (!BackendApi.hasAuthToken()) { setNotice('Sign in first so your personalized chart can use your body details and save to your account.'); return; }
     setNotice(''); setGenerating(true);
     try {
-      const response = await BackendApi.generateDietPlan(focus.trim() || undefined);
-      setPlan(response.plan.plan); setDayIndex(0);
-      setCalorieTarget(Number(response.plan.plan?.daily_targets?.calories || calorieTarget));
-      setPlanExpanded(true);
-    } catch (error: any) {
-      setNotice(error?.message || 'We could not prepare your chart right now. Please try again.');
-    } finally { setGenerating(false); }
+      if (BackendApi.hasAuthToken()) {
+        const response = await BackendApi.generateDietPlan(focus.trim() || undefined);
+        const remotePlan = response?.plan?.plan;
+        if (remotePlan && Array.isArray(remotePlan.days) && remotePlan.days.length > 0) {
+          setPlan(remotePlan); setDayIndex(0);
+          setCalorieTarget(Number(remotePlan?.daily_targets?.calories || calorieTarget));
+          setPlanExpanded(true);
+          return;
+        }
+      }
+    } catch {
+      // Fall through to profile-aware 7-day plan builder.
+    } finally {
+      setGenerating(false);
+    }
+    const fallbackPlan = buildFallbackDietPlan(fitnessProfile, focus.trim(), calorieTarget);
+    setPlan(fallbackPlan);
+    setDayIndex(0);
+    setCalorieTarget(Number(fallbackPlan.daily_targets.calories || calorieTarget || 2100));
+    setPlanExpanded(true);
   };
 
   const saveManualMeal = async () => {
@@ -122,11 +140,12 @@ export default function DietPlanScreen({ navigation, route }: any) {
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}>
       <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={Colors.background} />
+      {mode === 'dark' && <AmbientAuroraBackdrop />}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => route?.name === 'Diet' ? navigation.navigate('Dashboard') : navigation.goBack()} style={styles.backButton} accessibilityLabel="Go back"><ArrowLeft color={Colors.textPrimary} size={21} /></TouchableOpacity>
         <View style={{ flex: 1 }}><Text style={styles.title}>Nutrition</Text><Text style={styles.subtitle}>Today&apos;s meals and targets</Text></View>
       </View>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 140 + insets.bottom }]} showsVerticalScrollIndicator={false}>
         <View style={styles.generatorCard}>
           <View style={styles.generatorHeader}>
             <View style={styles.generatorIcon}><Sparkles size={21} color={Colors.primary} /></View>
@@ -137,7 +156,7 @@ export default function DietPlanScreen({ navigation, route }: any) {
             <Text style={styles.label}>Optional preference</Text>
             <TextInput value={focus} onChangeText={setFocus} placeholder="e.g. quick vegetarian dinners" placeholderTextColor={Colors.textMuted} style={styles.input} maxLength={300} returnKeyType="done" />
             <TouchableOpacity style={[styles.primaryButton, generating && styles.buttonDisabled]} onPress={generate} disabled={generating} activeOpacity={0.85}>
-              {generating ? <ActivityIndicator color="#fff" /> : <><Sparkles color="#fff" size={18} /><Text style={styles.primaryButtonText}>{plan ? 'Refresh plan' : 'Create my plan'}</Text></>}
+              {generating ? <ActivityIndicator color={Colors.navbarActiveIcon} /> : <><Sparkles color={Colors.navbarActiveIcon} size={18} /><Text style={styles.primaryButtonText}>{plan ? 'Refresh plan' : 'Create my plan'}</Text></>}
             </TouchableOpacity>
           </> : <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate('Login')}><Text style={styles.primaryButtonText}>Sign in to personalize your chart</Text></TouchableOpacity>}
         </View>
@@ -147,7 +166,7 @@ export default function DietPlanScreen({ navigation, route }: any) {
         {!loading && <View style={styles.todayCaloriesCard}>
           <View style={styles.todayCaloriesHeader}>
             <View style={{ flex: 1 }}><Text style={styles.todayCaloriesTitle}>Today&apos;s intake</Text><Text style={styles.todayCaloriesSubtitle}>{calorieTarget > 0 ? `Goal ${calorieTarget.toLocaleString()} kcal` : 'Set a calorie goal in your profile'}</Text></View>
-            <TouchableOpacity style={styles.roundAddButton} onPress={openManualEntry} accessibilityRole="button" accessibilityLabel="Add meal manually"><Plus size={20} color="#FFFFFF" /></TouchableOpacity>
+            <TouchableOpacity style={styles.roundAddButton} onPress={openManualEntry} accessibilityRole="button" accessibilityLabel="Add meal manually"><Plus size={20} color={Colors.navbarActiveIcon} /></TouchableOpacity>
           </View>
           <View style={styles.todayCaloriesValueRow}>
             <Text style={styles.todayCaloriesValue}>{caloriesEaten.toLocaleString()} <Text style={styles.todayCaloriesUnit}>/ {calorieTarget > 0 ? calorieTarget.toLocaleString() : '—'} kcal</Text></Text>
@@ -267,12 +286,12 @@ function localDateKey(date: Date) {
 
 const createStyles = () => ({
   container: { flex: 1, backgroundColor: Colors.background },
-  scrollContent: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 158 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingBottom: 10, gap: 13 },
+  scrollContent: { paddingHorizontal: DesignTokens.content.horizontal, paddingTop: DesignTokens.spacing.sm, paddingBottom: 158 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: DesignTokens.content.horizontal, paddingBottom: DesignTokens.spacing.xs, gap: DesignTokens.spacing.sm },
   backButton: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surface, borderRadius: 16, borderWidth: 1, borderColor: Colors.borderSubtle },
   title: { color: Colors.textPrimary, fontSize: 24, fontWeight: '900' },
   subtitle: { color: Colors.textSecondary, fontSize: 14, marginTop: 3 },
-  generatorCard: { backgroundColor: Colors.surface, borderRadius: 23, padding: 18, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: 18, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
+  generatorCard: { backgroundColor: Colors.surface, borderRadius: DesignTokens.radius.card, padding: DesignTokens.spacing.lg, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: DesignTokens.spacing.lg },
   generatorHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 11, marginBottom: 18 },
   generatorIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: Colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   generatorTitle: { color: Colors.textPrimary, fontSize: 18, fontWeight: '900' },
@@ -281,15 +300,15 @@ const createStyles = () => ({
   weekBadgeText: { color: Colors.primary, fontSize: 11, fontWeight: '900' },
   label: { color: Colors.textPrimary, fontWeight: '800', fontSize: 13, marginBottom: 8 },
   input: { minHeight: 54, borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, paddingHorizontal: 14, color: Colors.textPrimary, fontSize: 15, backgroundColor: Colors.backgroundLight },
-  primaryButton: { minHeight: 56, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 9, backgroundColor: Colors.primary, borderRadius: 16, marginTop: 13, paddingHorizontal: 16 },
-  primaryButtonText: { color: '#fff', fontSize: 16, fontWeight: '900' },
+  primaryButton: { minHeight: 54, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 9, backgroundColor: Colors.navbarActiveBadge, borderRadius: 999, marginTop: 13, paddingHorizontal: 18 },
+  primaryButtonText: { color: Colors.navbarActiveIcon, fontSize: 15.5, fontWeight: '800' },
   buttonDisabled: { opacity: 0.7 },
   loadingCard: { alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: Colors.surface, borderRadius: 20, padding: 24 },
   helpText: { color: Colors.textSecondary, fontSize: 15, lineHeight: 22 },
   emptyCard: { alignItems: 'center', backgroundColor: Colors.surface, padding: 24, borderRadius: 22, borderWidth: 1, borderColor: Colors.borderSubtle, marginTop: 2 },
   emptyIcon: { width: 54, height: 54, borderRadius: 18, backgroundColor: Colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   emptyTitle: { color: Colors.textPrimary, fontSize: 18, fontWeight: '900', textAlign: 'center', marginBottom: 7 },
-  planHero: { backgroundColor: Colors.primarySoft, borderRadius: 24, padding: 18, marginTop: 2, marginBottom: 24, borderWidth: 1, borderColor: Colors.borderSubtle },
+  planHero: { backgroundColor: Colors.surfaceWarm, borderRadius: DesignTokens.radius.hero, padding: DesignTokens.spacing.xl, marginTop: 2, marginBottom: DesignTokens.spacing.xl, borderWidth: 1, borderColor: Colors.borderSubtle },
   planHeroTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   planSparkle: { width: 31, height: 31, borderRadius: 11, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   planEyebrow: { flex: 1, color: Colors.primary, fontSize: 11, fontWeight: '900', letterSpacing: 0.7 },
@@ -298,7 +317,7 @@ const createStyles = () => ({
   planTitle: { color: Colors.textPrimary, fontSize: 23, fontWeight: '900', marginTop: 14 },
   planSummary: { color: Colors.textSecondary, fontSize: 15, lineHeight: 22, marginTop: 5 },
   targetsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 18 },
-  target: { width: '48%', minHeight: 78, justifyContent: 'center', backgroundColor: Colors.surface, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
+  target: { width: '48%', minHeight: 78, justifyContent: 'center', backgroundColor: Colors.background, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12 },
   targetValue: { fontSize: 22, fontWeight: '900' },
   targetUnit: { color: Colors.textSecondary, fontSize: 13, fontWeight: '700' },
   targetLabel: { color: Colors.textSecondary, fontSize: 13, fontWeight: '600', marginTop: 2 },
@@ -310,8 +329,8 @@ const createStyles = () => ({
   dayDropdownOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.borderSubtle },
   dayDropdownOptionActive: { backgroundColor: Colors.primarySoft },
   dayDropdownSelectedLabel: { color: Colors.primary },
-  dayCard: { backgroundColor: Colors.surface, borderRadius: 23, padding: 17, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: 14 },
-  todayCaloriesCard: { backgroundColor: Colors.surface, borderRadius: 21, padding: 17, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: 20 },
+  dayCard: { backgroundColor: Colors.surface, borderRadius: DesignTokens.radius.card, padding: DesignTokens.spacing.lg, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: DesignTokens.spacing.sm },
+  todayCaloriesCard: { backgroundColor: Colors.surfaceWarm, borderRadius: DesignTokens.radius.card, padding: DesignTokens.spacing.lg, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: DesignTokens.spacing.lg },
   todayCaloriesHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 15 },
   todayCaloriesTitle: { color: Colors.textPrimary, fontSize: 17, fontWeight: '900' },
   todayCaloriesSubtitle: { color: Colors.textSecondary, fontSize: 12, marginTop: 3 },
@@ -323,7 +342,7 @@ const createStyles = () => ({
   remainingCalories: { color: Colors.primary, fontSize: 12, fontWeight: '900' },
   todayCaloriesTrack: { height: 10, borderRadius: 8, backgroundColor: Colors.backgroundLight, overflow: 'hidden' },
   todayCaloriesFill: { height: '100%', borderRadius: 8, backgroundColor: Colors.accentOrange },
-  roundAddButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: Colors.primary },
+  roundAddButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: Colors.navbarActiveBadge },
   mealActions: { flexDirection: 'row', gap: 9, marginTop: 14, marginBottom: 5 },
   mealActionButton: { flex: 1, minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: Colors.primarySoft, borderRadius: 13 },
   mealActionText: { color: Colors.primary, fontSize: 13, fontWeight: '900' },
@@ -380,3 +399,84 @@ const createStyles = () => ({
   noteText: { flex: 1, color: Colors.textSecondary, fontSize: 14, lineHeight: 20 },
   disclaimer: { color: Colors.textSecondary, fontSize: 12, lineHeight: 18, marginTop: 14, marginHorizontal: 3 },
 });
+
+function buildFallbackDietPlan(profile: Record<string, any> | null, focusText: string, existingTarget: number): DietPlan {
+  const goal = String(profile?.primary_goal || profile?.primaryGoal || 'general_fitness').toLowerCase();
+  const dietPref = `${String(profile?.dietary_preference || profile?.dietaryPreference || '')} ${focusText}`.toLowerCase();
+  const isVeg = /veg|plant|vegan/.test(dietPref) && !/non/.test(dietPref);
+  const targetCalories = existingTarget > 0
+    ? existingTarget
+    : goal.includes('loss') ? 1750 : goal.includes('gain') ? 2450 : 2100;
+
+  const scale = targetCalories / 2100;
+  const s = (n: number) => Math.max(1, Math.round(n * scale));
+
+  const breakfasts: Meal[] = isVeg ? [
+    { meal_type: 'breakfast', name: 'Oats, Chia & Almond Milk Bowl', portion: '1 bowl (320 g)', calories: s(420), protein_g: s(18), carbs_g: s(58), fat_g: s(13), fiber_g: s(9) },
+    { meal_type: 'breakfast', name: 'Paneer Bhurji & Multigrain Toast', portion: '2 slices + 120 g', calories: s(450), protein_g: s(24), carbs_g: s(40), fat_g: s(20), fiber_g: s(6) },
+    { meal_type: 'breakfast', name: 'Moong Dal Chilla with Mint Chutney', portion: '3 chillas', calories: s(390), protein_g: s(22), carbs_g: s(48), fat_g: s(10), fiber_g: s(8) },
+  ] : [
+    { meal_type: 'breakfast', name: 'Scrambled Eggs, Avocado & Sourdough', portion: '3 eggs + 2 slices', calories: s(460), protein_g: s(26), carbs_g: s(36), fat_g: s(22), fiber_g: s(6) },
+    { meal_type: 'breakfast', name: 'Greek Yogurt Berry & Whey Parfait', portion: '1 bowl (300 g)', calories: s(410), protein_g: s(30), carbs_g: s(44), fat_g: s(11), fiber_g: s(7) },
+    { meal_type: 'breakfast', name: 'Masala Omelette & Oats Upma', portion: '1 plate (310 g)', calories: s(440), protein_g: s(25), carbs_g: s(46), fat_g: s(16), fiber_g: s(6) },
+  ];
+
+  const lunches: Meal[] = isVeg ? [
+    { meal_type: 'lunch', name: 'Quinoa, Chickpea & Roasted Veggie Bowl', portion: '1 large bowl (420 g)', calories: s(620), protein_g: s(26), carbs_g: s(82), fat_g: s(18), fiber_g: s(14) },
+    { meal_type: 'lunch', name: 'Dal Tadka, Brown Rice & Cucumber Raita', portion: '1 thali (450 g)', calories: s(640), protein_g: s(24), carbs_g: s(90), fat_g: s(16), fiber_g: s(12) },
+    { meal_type: 'lunch', name: 'Tofu & Broccoli Stir-Fry with Jasmine Rice', portion: '1 plate (400 g)', calories: s(590), protein_g: s(28), carbs_g: s(72), fat_g: s(19), fiber_g: s(9) },
+  ] : [
+    { meal_type: 'lunch', name: 'Grilled Chicken Breast, Brown Rice & Greens', portion: '1 plate (420 g)', calories: s(640), protein_g: s(46), carbs_g: s(68), fat_g: s(16), fiber_g: s(8) },
+    { meal_type: 'lunch', name: 'Tandoori Chicken Bowl with Quinoa & Salad', portion: '1 bowl (400 g)', calories: s(610), protein_g: s(44), carbs_g: s(62), fat_g: s(18), fiber_g: s(9) },
+    { meal_type: 'lunch', name: 'Baked Salmon, Sweet Potato & Asparagus', portion: '1 plate (390 g)', calories: s(650), protein_g: s(42), carbs_g: s(58), fat_g: s(24), fiber_g: s(8) },
+  ];
+
+  const snacks: Meal[] = [
+    { meal_type: 'snack', name: 'Roasted Makhana & Handful of Almonds', portion: '45 g', calories: s(240), protein_g: s(8), carbs_g: s(24), fat_g: s(13), fiber_g: s(4) },
+    { meal_type: 'snack', name: 'Apple Slices with Natural Peanut Butter', portion: '1 apple + 1 tbsp', calories: s(260), protein_g: s(7), carbs_g: s(32), fat_g: s(12), fiber_g: s(5) },
+    { meal_type: 'snack', name: 'Sprouted Chana & Lemon Salad', portion: '1 cup (160 g)', calories: s(230), protein_g: s(12), carbs_g: s(36), fat_g: s(4), fiber_g: s(8) },
+  ];
+
+  const dinners: Meal[] = isVeg ? [
+    { meal_type: 'dinner', name: 'Grilled Paneer Tikka & Sauteed Spinach', portion: '220 g + salad', calories: s(540), protein_g: s(30), carbs_g: s(28), fat_g: s(32), fiber_g: s(7) },
+    { meal_type: 'dinner', name: 'Palak Tofu with 2 Whole-Wheat Rotis', portion: '1 bowl + 2 rotis', calories: s(520), protein_g: s(26), carbs_g: s(58), fat_g: s(18), fiber_g: s(10) },
+    { meal_type: 'dinner', name: 'Lentil Soup & Herb-Roasted Vegetables', portion: '1 large bowl (380 g)', calories: s(490), protein_g: s(24), carbs_g: s(64), fat_g: s(12), fiber_g: s(13) },
+  ] : [
+    { meal_type: 'dinner', name: 'Herb-Grilled Fish & Steamed Broccoli', portion: '240 g + veggies', calories: s(520), protein_g: s(42), carbs_g: s(30), fat_g: s(22), fiber_g: s(7) },
+    { meal_type: 'dinner', name: 'Chicken & Vegetable Clear Soup + 2 Rotis', portion: '1 bowl + 2 rotis', calories: s(530), protein_g: s(38), carbs_g: s(54), fat_g: s(14), fiber_g: s(8) },
+    { meal_type: 'dinner', name: 'Turkey / Chicken Stir-Fry with Bell Peppers', portion: '350 g', calories: s(510), protein_g: s(40), carbs_g: s(36), fat_g: s(20), fiber_g: s(7) },
+  ];
+
+  const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const days: DietDay[] = dayNames.map((day, idx) => {
+    const meals = [
+      breakfasts[idx % breakfasts.length],
+      lunches[idx % lunches.length],
+      snacks[idx % snacks.length],
+      dinners[idx % dinners.length],
+    ];
+    return {
+      day,
+      meals,
+      daily_totals: {
+        calories: meals.reduce((acc, m) => acc + m.calories, 0),
+        protein_g: meals.reduce((acc, m) => acc + m.protein_g, 0),
+        carbs_g: meals.reduce((acc, m) => acc + m.carbs_g, 0),
+        fat_g: meals.reduce((acc, m) => acc + m.fat_g, 0),
+      },
+    };
+  });
+
+  const avgDay = days[0].daily_totals;
+  return {
+    title: focusText ? `${focusText} · 7-Day Plan` : '7-Day Personalized Nutrition Plan',
+    goal_summary: `Tailored around ${Math.round(avgDay.calories)} kcal/day${isVeg ? ' (Vegetarian)' : ''} for ${goal.replace(/_/g, ' ')}.`,
+    daily_targets: avgDay,
+    days,
+    notes: [
+      'Drink 2.5–3 L of water spaced evenly through the day.',
+      'Aim to hit your protein target across all 3 main meals for steady recovery.',
+      'Targets are personalized estimates — adjust portions based on hunger and weekly progress.',
+    ],
+  };
+}

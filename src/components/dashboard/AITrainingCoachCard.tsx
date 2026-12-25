@@ -56,8 +56,8 @@ export default function AITrainingCoachCard({ recommendation, profile, loading, 
       <View style={styles.header}>
         <View style={styles.headerIcon}><Sparkles size={19} color={Colors.primary} strokeWidth={2.3} /></View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.kicker}>MADE FOR YOU</Text>
-          <Text style={styles.title}>Work plan for you</Text>
+          <Text style={styles.kicker}>PERSONAL COACH</Text>
+          <Text style={styles.title}>Today&apos;s plan</Text>
         </View>
         <TouchableOpacity onPress={onRefresh} disabled={loading} style={styles.refreshButton} accessibilityRole="button" accessibilityLabel="Refresh training plan">
           {loading ? <ActivityIndicator size="small" color={Colors.primary} /> : <RefreshCw size={17} color={Colors.primary} />}
@@ -77,8 +77,7 @@ export default function AITrainingCoachCard({ recommendation, profile, loading, 
           {!!recommendation.intensity && <Text style={styles.intensity}>{recommendation.intensity}</Text>}
         </View>
         <Text numberOfLines={1} style={styles.headline}>{recommendation.headline || 'Your session for today'}</Text>
-        {!!recommendation.reason && <Text numberOfLines={2} style={styles.summaryReason}>{recommendation.reason}</Text>}
-        <View style={styles.openPlanRow}><Text style={styles.openPlanText}>Explore today&apos;s plan</Text><ArrowRight size={17} color={Colors.primary} /></View>
+        <View style={styles.openPlanRow}><Text style={styles.openPlanText}>See your plan</Text><ArrowRight size={17} color={Colors.primary} /></View>
       </TouchableOpacity>}
     </View>
 
@@ -157,9 +156,9 @@ function ProfileChip({ icon: Icon, label, value, styles }: { icon: any; label: s
 }
 
 const createStyles = () => ({
-  card: { backgroundColor: Colors.surface, borderRadius: 25, padding: 17, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: 18, shadowColor: '#000000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.1, shadowRadius: 13, elevation: 3 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  headerIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: Colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  card: { backgroundColor: Colors.surface, borderRadius: 26, padding: 17, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: 17 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 11 },
+  headerIcon: { width: 44, height: 44, borderRadius: 16, backgroundColor: Colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   kicker: { color: Colors.primary, fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
   title: { color: Colors.textPrimary, fontSize: 17, fontWeight: '900', marginTop: 1 },
   refreshButton: { width: 36, height: 36, borderRadius: 12, backgroundColor: Colors.backgroundLight, alignItems: 'center', justifyContent: 'center' },
@@ -168,7 +167,7 @@ const createStyles = () => ({
   body: { color: Colors.textSecondary, fontSize: 14, lineHeight: 21 },
   outlineButton: { minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: Colors.borderSubtle, backgroundColor: Colors.backgroundLight, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   outlineText: { color: Colors.primary, fontSize: 13, fontWeight: '900' },
-  summary: { padding: 14, borderRadius: 19, backgroundColor: Colors.surfaceWarm, borderWidth: 1, borderColor: Colors.borderSubtle },
+  summary: { padding: 15, borderRadius: 21, backgroundColor: Colors.surfaceWarm, borderWidth: 1, borderColor: Colors.borderSubtle },
   summaryMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 9 },
   activityBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 10, backgroundColor: Colors.primarySoft, paddingHorizontal: 9, paddingVertical: 6 },
   activityBadgeText: { color: Colors.primary, fontSize: 10, fontWeight: '900', textTransform: 'uppercase' },

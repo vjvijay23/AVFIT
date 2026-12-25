@@ -10,7 +10,8 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../theme/colors';
+import { Colors, DesignTokens } from '../theme/colors';
+import { AmbientAuroraBackdrop } from '../components/common/AuroraSurface';
 import {
   SportType,
   RecordedActivity,
@@ -23,6 +24,7 @@ import { AuthService } from '../services/auth';
 import AvfitLogo from '../components/common/AvfitLogo';
 import AppNoticeCard from '../components/common/AppNoticeCard';
 import { BackendApi } from '../services/backendApi';
+import ClassicPlansSection from '../components/workout/ClassicPlansSection';
 import {
   Play,
   TrendingUp,
@@ -125,8 +127,9 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
   const hasDisplayedHistory = gymOnly ? gymWorkouts.length > 0 : activities.length > 0;
 
   return (
-    <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) }]}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 14) }]}>
       <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={Colors.background} />
+      {mode === 'dark' && <AmbientAuroraBackdrop />}
 
       {/* Screen Header */}
       <View style={styles.topHeader}>
@@ -151,11 +154,11 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
 
         {/* Title & Introduction */}
         <View style={styles.titleSection}>
-          <Text style={styles.pageTitle}>{gymOnly ? 'Gym' : 'Record & Track'}</Text>
+          <Text style={styles.pageTitle}>{gymOnly ? 'Strength' : 'Move'}</Text>
           <Text style={styles.pageSubtitle}>
             {gymOnly || selectedSport === 'weight_training'
-              ? 'Equipment-based strength logging with sets, reps, and workout history.'
-              : 'GPS-calibrated route tracking, distance, and real-time pace.'}
+              ? 'Build a session and log each set.'
+              : 'Choose an activity to get started.'}
           </Text>
         </View>
 
@@ -201,19 +204,19 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
             <View style={styles.heroSportBadge}>
               <View style={styles.heroSportIcon}><activeSportConfig.Icon size={22} color={Colors.accentOrange} /></View>
               <View style={{ marginLeft: 11, flex: 1 }}>
-                <Text style={styles.heroSportTitle}>Strength session</Text>
-                <Text style={styles.heroSportSub}>Choose exercises and log each set as you go.</Text>
+                <Text style={styles.heroSportTitle}>Ready to train?</Text>
+                <Text style={styles.heroSportSub}>Add exercises as you go.</Text>
               </View>
             </View>
           </View>
-          <View style={styles.gymSessionHint}><Text style={styles.gymSessionHintText}>Build a workout with your equipment and save your sets to history.</Text></View>
+          <View style={styles.gymSessionHint}><Text style={styles.gymSessionHintText}>Your exercises and sets will be saved in your activity log.</Text></View>
           <TouchableOpacity
             style={styles.startActionButton}
             onPress={handleStartActivity}
             activeOpacity={0.85}
           >
             <View style={styles.playIconCircle}>
-              <Play size={18} color={Colors.primary} fill={Colors.primary} />
+              <Play size={18} color={Colors.navbarActiveIcon} fill={Colors.navbarActiveIcon} />
             </View>
             <Text style={styles.startActionText}>{activeSportConfig.actionLabel}</Text>
           </TouchableOpacity>
@@ -223,7 +226,7 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
           activeOpacity={0.85}
         >
           <View style={styles.playIconCircle}>
-            <Play size={18} color={Colors.primary} fill={Colors.primary} />
+            <Play size={18} color={Colors.navbarActiveIcon} fill={Colors.navbarActiveIcon} />
           </View>
           <Text style={styles.startActionText}>{activeSportConfig.actionLabel}</Text>
         </TouchableOpacity>}
@@ -269,6 +272,17 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
           </View>
         </View>}
 
+        {gymOnly && (
+          <ClassicPlansSection
+            onLaunchWorkout={(name, exercises) =>
+              navigation.navigate('GymWorkout', {
+                initialWorkout: { name, exercises },
+              })
+            }
+            onCustomizePlan={() => navigation.navigate('ProfileEdit')}
+          />
+        )}
+
         {/* Activity History Section */}
         <View style={styles.historySection}>
           <View style={styles.historyHeaderRow}>
@@ -309,8 +323,8 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
                 >
                   <View style={styles.activitySportBadge}><Dumbbell size={18} color={Colors.primaryLight} /></View>
                   <View style={styles.activityMainInfo}>
-                    <Text style={styles.activityTitleText}>{workout.name || 'Strength Workout'}</Text>
-                    <Text style={styles.activityMetaText}>{dateStr} • {minutes} mins • {Number(workout.caloriesBurned || 0)} kcal</Text>
+                    <Text style={styles.activityTitleText} numberOfLines={1}>{workout.name || 'Strength Workout'}</Text>
+                    <Text style={styles.activityMetaText} numberOfLines={1}>{dateStr} • {minutes} mins • {Number(workout.caloriesBurned || 0)} kcal</Text>
                   </View>
                   <View style={styles.activityRightStats}>
                     <Text style={styles.activityDistanceText}>{volume} kg</Text>
@@ -346,8 +360,8 @@ export default function ActivityTrackerScreen({ navigation, route }: any) {
                     <ActivitySportIcon size={18} color={Colors.primaryLight} />
                   </View>
                   <View style={styles.activityMainInfo}>
-                    <Text style={styles.activityTitleText}>{act.title}</Text>
-                    <Text style={styles.activityMetaText}>
+                    <Text style={styles.activityTitleText} numberOfLines={1}>{act.title}</Text>
+                    <Text style={styles.activityMetaText} numberOfLines={1}>
                       {dateStr} • {mins} mins • {act.caloriesBurned} kcal
                     </Text>
                   </View>
@@ -377,18 +391,18 @@ const createStyles = () => ({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingHorizontal: DesignTokens.content.horizontal,
+    paddingVertical: 6,
   },
   profileBadge: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#0D1824',
+    backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#203846',
+    borderColor: Colors.borderSubtle,
     elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
@@ -399,20 +413,20 @@ const createStyles = () => ({
     fontSize: 20,
   },
   scrollContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: DesignTokens.content.horizontal,
   },
   titleSection: {
-    marginTop: 6,
-    marginBottom: 16,
+    marginTop: 12,
+    marginBottom: 18,
   },
   pageTitle: {
-    fontSize: 28,
-    fontWeight: '900',
+    fontSize: 30,
+    fontWeight: '800',
     color: Colors.textPrimary,
     letterSpacing: -0.5,
   },
   pageSubtitle: {
-    fontSize: 15,
+    fontSize: 14,
     color: Colors.textSecondary,
     marginTop: 3,
     lineHeight: 18,
@@ -421,12 +435,12 @@ const createStyles = () => ({
   sportDropdownTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    paddingVertical: 13,
+    backgroundColor: Colors.surfaceWarm,
+    paddingVertical: 15,
     paddingHorizontal: 15,
     borderRadius: 15,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.borderSubtle,
     gap: 11,
   },
   sportDropdownValue: { flex: 1, fontSize: 15, fontWeight: '800', color: Colors.textPrimary },
@@ -435,7 +449,7 @@ const createStyles = () => ({
   sportDropdownOptionSelected: { backgroundColor: Colors.primarySoft },
   sportDropdownOptionText: { flex: 1, color: Colors.textSecondary, fontSize: 14, fontWeight: '700' },
   sportDropdownOptionTextSelected: { color: Colors.textPrimary, fontWeight: '900' },
-  heroActionCard: { backgroundColor: Colors.surface, borderRadius: 22, padding: 18, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: 20 },
+  heroActionCard: { backgroundColor: Colors.surfaceWarm, borderRadius: DesignTokens.radius.card, padding: DesignTokens.spacing.lg, borderWidth: 1, borderColor: Colors.borderSubtle, marginBottom: DesignTokens.spacing.lg },
   heroCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -458,7 +472,7 @@ const createStyles = () => ({
     lineHeight: 18,
   },
   startActionStandalone: { marginBottom: 20 },
-  gymSessionHint: { marginTop: 14, marginBottom: 15, paddingVertical: 13, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: Colors.borderSubtle },
+  gymSessionHint: { marginTop: 14, marginBottom: 15, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: Colors.borderSubtle },
   gymSessionHintText: { color: Colors.textSecondary, fontSize: 14, lineHeight: 20 },
   heroMetricsGrid: { flexDirection: 'row', alignItems: 'center' },
   heroMetricBox: {
@@ -486,36 +500,36 @@ const createStyles = () => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.accentOrange,
-    paddingVertical: 14,
-    borderRadius: 18,
-    elevation: 3,
-    shadowColor: Colors.accentOrange,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
+    backgroundColor: Colors.navbarActiveBadge,
+    paddingVertical: 15,
+    borderRadius: 999,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
   },
   playIconCircle: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: '#0D1824',
+    backgroundColor: 'rgba(18, 16, 20, 0.10)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
   },
   startActionText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '900',
-    letterSpacing: 0.3,
+    color: Colors.navbarActiveIcon,
+    fontSize: 15.5,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
   dailySummaryCard: {
-    backgroundColor: '#0D1824',
+    backgroundColor: Colors.surface,
     borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#203846',
+    borderColor: Colors.borderSubtle,
     marginBottom: 20,
   },
   summaryTitleRow: {
@@ -562,7 +576,7 @@ const createStyles = () => ({
   summaryDivider: {
     width: 1,
     height: 36,
-    backgroundColor: '#1A2B36',
+    backgroundColor: Colors.borderSubtle,
   },
   historySection: {
     marginTop: 4,
@@ -584,10 +598,10 @@ const createStyles = () => ({
     color: Colors.textSecondary,
   },
   emptyStateContainer: {
-    backgroundColor: '#0D1824',
+    backgroundColor: Colors.surface,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#203846',
+    borderColor: Colors.borderSubtle,
     padding: 28,
     alignItems: 'center',
     justifyContent: 'center',
@@ -597,7 +611,7 @@ const createStyles = () => ({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#12202B',
+    backgroundColor: Colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
@@ -618,18 +632,18 @@ const createStyles = () => ({
   activityItemCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0D1824',
+    backgroundColor: Colors.surface,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#203846',
+    borderColor: Colors.borderSubtle,
     marginBottom: 10,
   },
   activitySportBadge: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#12202B',
+    backgroundColor: Colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,

@@ -202,8 +202,17 @@ export default function GymWorkoutScreen({ navigation, route }: any) {
   const [muscleExercisesVisible, setMuscleExercisesVisible] = useState(false);
   const [demoGender, setDemoGender] = useState<'male' | 'female'>('male');
   const [demoVideoPlaying, setDemoVideoPlaying] = useState(false);
+  const [demoFrameIndex, setDemoFrameIndex] = useState(0);
   const [demoError, setDemoError] = useState('');
   const [demo, setDemo] = useState<ExerciseDemo | null>(null);
+
+  useEffect(() => {
+    if (!demoVideoPlaying || !demo?.frames || demo.frames.length < 2) return;
+    const timer = setInterval(() => {
+      setDemoFrameIndex((prev) => (prev + 1) % (demo.frames?.length || 1));
+    }, 900);
+    return () => clearInterval(timer);
+  }, [demoVideoPlaying, demo?.frames]);
   const [customName, setCustomName] = useState('');
   const [customMuscle, setCustomMuscle] = useState('');
   const [customSecondary, setCustomSecondary] = useState('');
@@ -422,6 +431,10 @@ export default function GymWorkoutScreen({ navigation, route }: any) {
       if (requestId !== exerciseDetailsRequest.current) return;
       if (guide) {
         setDemo(guide);
+        setDemoFrameIndex(0);
+        if (guide.videos?.male || guide.videos?.female || (guide.frames && guide.frames.length > 0)) {
+          setDemoVideoPlaying(true);
+        }
         setExerciseDetails((current: any) => current ? {
           ...current,
           description: guide.description || current.description,
@@ -624,28 +637,56 @@ export default function GymWorkoutScreen({ navigation, route }: any) {
               </View>
               {!!exerciseDetails?.imageBase64 && <Image source={{ uri: `data:${exerciseDetails.imageMime || 'image/jpeg'};base64,${exerciseDetails.imageBase64}` }} style={styles.detailsImage} resizeMode="cover" />}
               <ScrollView showsVerticalScrollIndicator={false}>
-                {!!demo?.videos?.[demoGender] && <View style={styles.demoVideoCard}>
-                  <View style={styles.demoVideoHeader}><Text style={styles.fieldLabel}>DEMO VIDEO</Text><View style={styles.demoGenderSwitch}>{(['male', 'female'] as const).map((gender) => <TouchableOpacity key={gender} onPress={() => { setDemoGender(gender); setDemoVideoPlaying(false); }} style={[styles.demoGenderOption, demoGender === gender && styles.demoGenderOptionActive]} accessibilityRole="button" accessibilityState={{ selected: demoGender === gender }}><Text style={[styles.demoGenderText, demoGender === gender && styles.demoGenderTextActive]}>{gender === 'male' ? 'Male' : 'Female'}</Text></TouchableOpacity>)}</View></View>
+                {!!(demo?.videos?.[demoGender] || demo?.videos?.male || demo?.videos?.female) ? <View style={styles.demoVideoCard}>
+                  <View style={styles.demoVideoHeader}><Text style={styles.fieldLabel}>DEMO VIDEO</Text><View style={styles.demoGenderSwitch}>{(['male', 'female'] as const).map((gender) => <TouchableOpacity key={gender} onPress={() => { setDemoGender(gender); setDemoVideoPlaying(false); setDemoError(''); }} style={[styles.demoGenderOption, demoGender === gender && styles.demoGenderOptionActive]} accessibilityRole="button" accessibilityState={{ selected: demoGender === gender }}><Text style={[styles.demoGenderText, demoGender === gender && styles.demoGenderTextActive]}>{gender === 'male' ? 'Male' : 'Female'}</Text></TouchableOpacity>)}</View></View>
                   {demoVideoPlaying ? <Video
-                    key={`${demo.id}-${demoGender}`}
-                    source={{ uri: demo.videos[demoGender]! }}
+                    key={`${demo?.id}-${demoGender}`}
+                    source={{ uri: (demo?.videos?.[demoGender] || demo?.videos?.male || demo?.videos?.female)! }}
                     style={styles.demoVideo}
                     controls
                     paused={false}
+                    repeat
                     resizeMode="contain"
-                    poster={demo.thumbnails?.[demoGender] || demo.thumbnails?.male}
+                    poster={demo?.thumbnails?.[demoGender] || demo?.thumbnails?.male || demo?.thumbnails?.female}
                     posterResizeMode="cover"
                     onEnd={() => setDemoVideoPlaying(false)}
-                    onError={() => { setDemoVideoPlaying(false); setDemoError('The exercise demo could not be played. Please try again.'); }}
+                    onError={() => { setDemoVideoPlaying(false); setDemoError('Video stream unavailable — follow the step-by-step form guide below.'); }}
                   /> : <>
-                    {!!(demo.thumbnails?.[demoGender] || demo.thumbnails?.male) && <Image source={{ uri: demo.thumbnails?.[demoGender] || demo.thumbnails?.male }} style={styles.demoVideo} resizeMode="cover" />}
+                    {!!(demo?.thumbnails?.[demoGender] || demo?.thumbnails?.male || demo?.thumbnails?.female) && <Image source={{ uri: demo?.thumbnails?.[demoGender] || demo?.thumbnails?.male || demo?.thumbnails?.female }} style={styles.demoVideo} resizeMode="cover" />}
                     <TouchableOpacity style={styles.demoPlayButton} onPress={() => { setDemoError(''); setDemoVideoPlaying(true); }} accessibilityRole="button" accessibilityLabel={`Play ${demoGender} demo video in AVFIT for ${exerciseDetails?.name}`}><Play size={17} color="#FFFFFF" fill="#FFFFFF" /><Text style={styles.demoPlayText}>Play demo in AVFIT</Text></TouchableOpacity>
                   </>}
                   {demoVideoPlaying && <TouchableOpacity style={styles.demoPlayButton} onPress={() => setDemoVideoPlaying(false)} accessibilityRole="button" accessibilityLabel="Stop exercise demo"><Pause size={17} color="#FFFFFF" fill="#FFFFFF" /><Text style={styles.demoPlayText}>Stop demo</Text></TouchableOpacity>}
                   {!!demoError && <Text style={styles.demoErrorText}>{demoError}</Text>}
-                </View>}
+                </View> : !loadingExerciseDetails && demo?.frames && demo.frames.length > 0 ? <View style={styles.demoVideoCard}>
+                  <View style={styles.demoVideoHeader}>
+                    <Text style={styles.fieldLabel}>ANIMATED EXERCISE DEMO</Text>
+                    <View style={styles.demoGenderSwitch}>
+                      <View style={[styles.demoGenderOption, styles.demoGenderOptionActive]}>
+                        <Text style={[styles.demoGenderText, styles.demoGenderTextActive]}>
+                          {demoFrameIndex % 2 === 0 ? 'Start' : 'Peak'}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                  <Image
+                    source={{ uri: demo.frames[demoFrameIndex % demo.frames.length] }}
+                    style={styles.demoVideo}
+                    resizeMode="cover"
+                  />
+                  <TouchableOpacity
+                    style={styles.demoPlayButton}
+                    onPress={() => setDemoVideoPlaying((prev) => !prev)}
+                    accessibilityRole="button"
+                    accessibilityLabel={demoVideoPlaying ? 'Pause exercise demo' : 'Play exercise demo'}
+                  >
+                    {demoVideoPlaying ? <Pause size={17} color="#FFFFFF" fill="#FFFFFF" /> : <Play size={17} color="#FFFFFF" fill="#FFFFFF" />}
+                    <Text style={styles.demoPlayText}>{demoVideoPlaying ? 'Pause Demo' : 'Play Demo'}</Text>
+                  </TouchableOpacity>
+                </View> : !loadingExerciseDetails && !!demo ? <View style={styles.demoVideoCard}>
+                  <Text style={styles.fieldLabel}>FORM & TEMPO GUIDE</Text>
+                  <Text style={styles.detailsBody}>Controlled Tempo: 2s Lower · 1s Pause · 1s Drive. Follow the form cues and breathing rhythm below.</Text>
+                </View> : null}
                 {loadingExerciseDetails && !demo ? <View style={styles.demoLoading}><ActivityIndicator size="small" color={Colors.primary} /><Text style={styles.helperText}>Loading demo media…</Text></View> : null}
-                {!!demoError && !demo?.videos?.[demoGender] && <Text style={styles.demoErrorText}>{demoError}</Text>}
                 <Text style={styles.detailsMeta}>{String(exerciseDetails?.primaryMuscle || '').replace(/_/g, ' ')} · {EQUIPMENT_OPTIONS.find((option) => option.id === exerciseDetails?.equipment)?.label || exerciseDetails?.equipment}</Text>
                 {!!exerciseDetails?.secondaryMuscles?.length && <Text style={styles.detailsBody}><Text style={styles.detailsStrong}>Also works: </Text>{exerciseDetails.secondaryMuscles.map((item: string) => item.replace(/_/g, ' ')).join(', ')}</Text>}
                 {!!exerciseDetails?.description && <Text style={styles.detailsBody}>{exerciseDetails.description}</Text>}
@@ -847,7 +888,7 @@ const createStyles = () => ({
   demoGenderOptionActive: { backgroundColor: Colors.primary },
   demoGenderText: { color: Colors.textSecondary, fontSize: 10, fontWeight: '800' as const },
   demoGenderTextActive: { color: '#FFFFFF' },
-  demoVideo: { width: '100%' as const, height: 170, borderRadius: 12, backgroundColor: Colors.surface },
+  demoVideo: { width: '100%' as const, aspectRatio: 16 / 9, borderRadius: 12, backgroundColor: Colors.surface, overflow: 'hidden' as const },
   demoPlayButton: { minHeight: 42, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 8, marginTop: 8, borderRadius: 12, backgroundColor: Colors.primary },
   demoPlayText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' as const },
   demoLoading: { minHeight: 52, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 9 },

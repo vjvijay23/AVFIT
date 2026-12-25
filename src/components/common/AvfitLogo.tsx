@@ -1,6 +1,7 @@
 import { useTheme, useThemeStyles } from '../../theme/ThemeContext';
 import React from 'react';
 import { View, StyleSheet, Text, Image } from 'react-native';
+import { Colors } from '../../theme/colors';
 
 interface LogoProps {
   size?: number;
@@ -17,32 +18,33 @@ export default function AvfitLogo({
 }: LogoProps) {
   const styles = useThemeStyles(createStyles);
   const { mode } = useTheme();
-  // Brand color scheme: midnight navy with electric teal and lime.
-  const defaultAVColor = variant === 'light' ? '#FFFFFF' : (variant === 'brand' && mode === 'light' ? '#007968' : '#00D7C2');
+  // The emblem palette is independent from the screen layouts and can be
+  // refreshed centrally when AVFIT's final logo artwork is ready.
+  const defaultAVColor = variant === 'light' ? Colors.textLight : Colors.primary;
   const avColor = wordmarkColor || defaultAVColor;
-  const fitColor = variant === 'brand' && mode === 'light' ? '#00813A' : '#2DF461';
+  const fitColor = mode === 'light' ? Colors.textPrimary : Colors.textPrimary;
 
   // Proportional font sizing matching emblem
   const fontSize = Math.round(size * 0.54);
 
   return (
     <View style={styles.container}>
-      {/* Official AVFIT Icon Emblem - Rendered with exact aspect ratio without cropping */}
+      {/* Compact AVFIT emblem */}
       <View
         style={[
           styles.emblemContainer,
           {
             width: size,
             height: size,
-            borderRadius: Math.round(size * 0.24),
-            backgroundColor: '#050B16',
-            borderWidth: mode === 'light' ? 1 : 0,
-            borderColor: mode === 'light' ? '#C9D9DE' : 'transparent',
+            borderRadius: Math.round(size * 0.26),
+            backgroundColor: '#1A191D',
+            borderWidth: 1,
+            borderColor: Colors.border,
           },
         ]}
       >
         <Image
-          source={require('../../../assets/avfit-mountain-mark.png')}
+          source={require('../../../assets/avfit-brand-mark.png')}
           style={{
             width: '100%',
             height: '100%',
@@ -69,7 +71,7 @@ const createStyles = () => ({
   },
   emblemContainer: {
     overflow: 'hidden',
-    backgroundColor: '#050B16',
+    backgroundColor: '#3A2E45',
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 2,

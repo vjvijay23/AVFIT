@@ -147,6 +147,8 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
             style={styles.backButton}
             onPress={() => navigation.goBack()}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
           >
             <ChevronLeft size={22} color={Colors.textPrimary} />
           </TouchableOpacity>
@@ -286,6 +288,8 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
             onPress={handleSignup}
             disabled={isLoading}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Verify phone and continue"
           >
             {isLoading ? (
               <ActivityIndicator color="#FFFFFF" />

@@ -1,8 +1,8 @@
-import { useThemeStyles } from '../theme/ThemeContext';
+import { useTheme, useThemeStyles } from '../theme/ThemeContext';
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Colors } from '../theme/colors';
 import {
@@ -11,7 +11,7 @@ import {
   Dumbbell,
   Camera,
   Utensils,
-  MessageCircle,
+  Plus,
 } from 'lucide-react-native';
 
 // Tab Screens (Original Core Features)
@@ -40,116 +40,141 @@ import GymWorkoutDetailScreen from '../screens/activity/GymWorkoutDetailScreen';
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
-function MainTabs({ navigation }: any) {
+function NouriqSplitTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const styles = useThemeStyles(createStyles);
   const insets = useSafeAreaInsets();
+  const primaryTabs = ['Dashboard', 'Activity', 'Gym', 'Diet'];
+  const currentRouteName = state.routes[state.index]?.name;
+  const activeColor = Colors.navbarActiveIcon;
+  const inactiveColor = Colors.textMuted;
+
   return (
-    <View style={{ flex: 1 }}>
-    <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarShowLabel: true,
-        tabBarLabelStyle: styles.tabBarLabel,
-        tabBarItemStyle: styles.tabBarItem,
-        tabBarStyle: [
-          styles.floatingPillTabBar,
-          { bottom: Math.max(insets.bottom, 14) },
-        ],
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.textMuted,
-      }}
-    >
-      <Tab.Screen
-        name="Dashboard"
-        component={DashboardScreen}
-        options={{
-          tabBarIcon: ({ focused }) => (
-            <View style={[styles.tabIconBox, focused && styles.activeTabBadge]}>
-                <Home
-                size={22}
-                color={focused ? Colors.primary : Colors.textMuted}
-                strokeWidth={focused ? 2.5 : 2.2}
-              />
-            </View>
-          ),
-          tabBarLabel: 'Home',
+    <View style={[styles.dockWrapper, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+      <View style={styles.dockLeftPill}>
+        {state.routes
+          .filter((route) => primaryTabs.includes(route.name))
+          .map((route) => {
+            const isFocused = currentRouteName === route.name;
+            const { options } = descriptors[route.key];
+            const label =
+              typeof options.tabBarLabel === 'string'
+                ? options.tabBarLabel
+                : route.name;
+
+            const IconComponent =
+              route.name === 'Dashboard'
+                ? Home
+                : route.name === 'Activity'
+                ? Activity
+                : route.name === 'Gym'
+                ? Dumbbell
+                : Utensils;
+
+            const onPress = () => {
+              const event = navigation.emit({
+                type: 'tabPress',
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!isFocused && !event.defaultPrevented) {
+                navigation.navigate(route.name);
+              }
+            };
+
+            return (
+              <TouchableOpacity
+                key={route.key}
+                accessibilityRole="button"
+                accessibilityState={isFocused ? { selected: true } : {}}
+                accessibilityLabel={label}
+                onPress={onPress}
+                activeOpacity={0.85}
+                style={[styles.dockTabBtn, isFocused && styles.dockTabBtnActive]}
+              >
+                <IconComponent
+                  size={18}
+                  color={isFocused ? activeColor : inactiveColor}
+                  strokeWidth={isFocused ? 2.4 : 2}
+                />
+                {isFocused && (
+                  <Text style={styles.dockTabLabelActive} numberOfLines={1}>
+                    {label}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+      </View>
+
+      <View style={styles.dockRightPill}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Record activity"
+          onPress={() => navigation.getParent()?.navigate('Record')}
+          activeOpacity={0.85}
+          style={styles.dockAddBtn}
+        >
+          <Plus size={20} color={Colors.navbarActiveIcon} strokeWidth={2.6} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Scan food"
+          onPress={() => navigation.navigate('FoodScanner')}
+          activeOpacity={0.85}
+          style={[
+            styles.dockScanBtn,
+            currentRouteName === 'FoodScanner' && styles.dockScanBtnActive,
+          ]}
+        >
+          <Camera
+            size={19}
+            color={currentRouteName === 'FoodScanner' ? Colors.navbarActiveIcon : Colors.textPrimary}
+            strokeWidth={2.2}
+          />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+function MainTabs() {
+  return (
+    <View style={{ flex: 1, backgroundColor: Colors.background }}>
+      <Tab.Navigator
+        tabBar={(props) => <NouriqSplitTabBar {...props} />}
+        sceneContainerStyle={{ backgroundColor: Colors.background }}
+        screenOptions={{
+          headerShown: false,
         }}
-      />
-      <Tab.Screen
-        name="Activity"
-        component={ActivityTrackerScreen}
-        options={{
-          tabBarIcon: ({ focused }) => (
-            <View style={[styles.tabIconBox, focused && styles.activeTabBadge]}>
-              <Activity
-                size={22}
-                color={focused ? Colors.primary : Colors.textMuted}
-                strokeWidth={focused ? 2.5 : 2.2}
-              />
-            </View>
-          ),
-          tabBarLabel: 'Move',
-        }}
-      />
-      <Tab.Screen
-        name="Gym"
-        component={ActivityTrackerScreen}
-        initialParams={{ initialSport: 'weight_training', gymOnly: true }}
-        options={{
-          tabBarIcon: ({ focused }) => (
-            <View style={[styles.tabIconBox, focused && styles.activeTabBadge]}>
-              <Dumbbell
-                size={22}
-                color={focused ? Colors.primary : Colors.textMuted}
-                strokeWidth={focused ? 2.5 : 2.2}
-              />
-            </View>
-          ),
-          tabBarLabel: 'Train',
-        }}
-      />
-      <Tab.Screen
-        name="FoodScanner"
-        component={FoodScannerScreen}
-        options={{
-          tabBarIcon: ({ focused }) => (
-            <View style={[styles.tabIconBox, focused && styles.activeTabBadge]}>
-              <Camera
-                size={22}
-                color={focused ? Colors.primary : Colors.textMuted}
-                strokeWidth={focused ? 2.5 : 2.2}
-              />
-            </View>
-          ),
-          tabBarLabel: 'Scan',
-        }}
-      />
-      <Tab.Screen
-        name="Diet"
-        component={DietPlanScreen}
-        options={{
-          tabBarIcon: ({ focused }) => (
-            <View style={[styles.tabIconBox, focused && styles.activeTabBadge]}>
-              <Utensils
-                size={22}
-                color={focused ? Colors.primary : Colors.textMuted}
-                strokeWidth={focused ? 2.5 : 2.2}
-              />
-            </View>
-          ),
-          tabBarLabel: 'Nutrition',
-        }}
-      />
-    </Tab.Navigator>
-    <TouchableOpacity
-      style={[styles.communityFab, { bottom: Math.max(insets.bottom, 14) + 88 }]}
-      onPress={() => navigation.navigate('Community')}
-      activeOpacity={0.86}
-      accessibilityRole="button"
-      accessibilityLabel="Open fitness community"
-    >
-      <MessageCircle size={18} color="#FFFFFF" strokeWidth={2.5} />
-    </TouchableOpacity>
+      >
+        <Tab.Screen
+          name="Dashboard"
+          component={DashboardScreen}
+          options={{ tabBarLabel: 'Home' }}
+        />
+        <Tab.Screen
+          name="Activity"
+          component={ActivityTrackerScreen}
+          options={{ tabBarLabel: 'Move' }}
+        />
+        <Tab.Screen
+          name="Gym"
+          component={ActivityTrackerScreen}
+          initialParams={{ initialSport: 'weight_training', gymOnly: true }}
+          options={{ tabBarLabel: 'Train' }}
+        />
+        <Tab.Screen
+          name="FoodScanner"
+          component={FoodScannerScreen}
+          options={{ tabBarLabel: 'Scan' }}
+        />
+        <Tab.Screen
+          name="Diet"
+          component={DietPlanScreen}
+          options={{ tabBarLabel: 'Diet' }}
+        />
+      </Tab.Navigator>
     </View>
   );
 }
@@ -206,56 +231,89 @@ export default function RootNavigator({ initialRouteName = 'AuthWelcome' }: { in
 }
 
 const createStyles = () => ({
-  floatingPillTabBar: {
-    position: 'absolute',
-    bottom: Platform.OS === 'ios' ? 24 : 16,
-    left: 20,
-    right: 20,
+  dockWrapper: {
+    position: 'absolute' as const,
+    left: 12,
+    right: 12,
+    bottom: 0,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: 8,
+    pointerEvents: 'box-none' as const,
+  },
+  dockLeftPill: {
+    flex: 1,
+    height: 56,
+    borderRadius: 999,
     backgroundColor: Colors.navbarBackground,
-    borderRadius: 25,
-    height: 76,
-    borderTopWidth: 0,
-    elevation: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    paddingHorizontal: 5,
+    overflow: 'hidden' as const,
+    elevation: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    paddingHorizontal: 5,
-    paddingTop: 6,
-    paddingBottom: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
   },
-  tabIconBox: {
-    width: 37,
-    height: 32,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+  dockTabBtn: {
+    height: 44,
+    minWidth: 38,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 5,
   },
-  activeTabBadge: {
+  dockTabBtnActive: {
     backgroundColor: Colors.navbarActiveBadge,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
+    paddingHorizontal: 12,
+    flexShrink: 1,
+    maxWidth: 106,
   },
-  tabBarItem: { paddingTop: 3 },
-  tabBarLabel: { fontSize: 9, fontWeight: '800', marginTop: 2, marginBottom: 2 },
-  communityFab: {
-    position: 'absolute',
-    right: 18,
-    zIndex: 20,
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 24,
-    backgroundColor: Colors.primary,
-    elevation: 8,
+  dockTabLabelActive: {
+    color: Colors.navbarActiveIcon,
+    fontSize: 11,
+    fontWeight: '700' as const,
+    flexShrink: 1,
+  },
+  dockRightPill: {
+    height: 56,
+    borderRadius: 999,
+    backgroundColor: Colors.navbarBackground,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    paddingHorizontal: 5,
+    gap: 4,
+    elevation: 10,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.22,
-    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+  },
+  dockAddBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.navbarActiveBadge,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  dockScanBtn: {
+    width: 42,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  dockScanBtnActive: {
+    backgroundColor: Colors.navbarActiveBadge,
   },
 });
